@@ -1,0 +1,33 @@
+# Machine-local settings. Copy to configs/local.yaml (gitignored) and fill in, or point EVO_LOCAL_CONFIG at another file.
+
+# The Python interpreters of the separate environments (scripts/setup_env.sh NAME); relative paths are the repository's.
+python:
+  sam3: envs/.sam3/bin/python              # the SAM3 text service (envs/sam3.txt)
+  maniskill: envs/.maniskill/bin/python    # Sim2Sim: the target simulator (envs/maniskill.txt)
+  robot: envs/.robot/bin/python            # Sim2Real physical runs: the robot's episode server (envs/robot.txt)
+
+gpu:
+  cuda_device: 0        # the SAM3 service and the ManiSkill target (CUDA_VISIBLE_DEVICES)
+  egl_device: 0         # the Sim2Real simulator's rendering (MUJOCO_EGL_DEVICE_ID)
+
+# The Claude Code credential of development sessions: a file holding it (never the credential itself). Name one:
+secrets:
+  claude_oauth_token_file: ~/.config/evo/claude_oauth_token     # a subscription's token (`claude setup-token`)
+  # anthropic_api_key_file: ~/.config/evo/anthropic_api_key     # or an API key (billed per token)
+
+# Sim2Real: sandboxed practice episodes at the same time on this machine (each renders with EGL).
+practice_slots: 14
+
+# Where agent workspaces are created. Must be outside any checkout of this repository.
+workspaces: /var/tmp/evo-workspaces
+
+# Optional: another port for a service of configs/services.yaml.
+# services:
+#   sam3_text: {port: 8151}
+
+# Lab only (Sim2Real): local checkouts that scripts/fetch_assets.py copies the internal files from (assets/*.yaml
+# groups with `local:`; not public). Sim2Sim needs none of them.
+# sources:
+#   agentic_robotics: /path/to/agentic-robotics     # the practice simulator's rig model
+#   panda_twin: /path/to/panda_twin                 # rig meshes, depth-camera model, kinematic limits, real-robot client
+#   panda_pick_rgbd: /path/to/panda_pick_rgbd       # the real path's twin model (vendor/panda_twin/model)

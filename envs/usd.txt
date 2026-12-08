@@ -1,0 +1,10 @@
+# One-time conversion of RoboDojo's objects for the Sim2Sim target (evo/sim2sim/sweep_blocks/extract_assets.py).
+# Python 3.11. The conversion reproduces the experiments' files byte for byte (assets/sim2sim_converted.sha256).
+usd-core==26.11
+trimesh==5.2.2
+coacd==1.0.14
+fast-simplification==0.2.0
+pillow==13.0.0
+numpy==2.4.6
+scipy==1.17.1
+rtree==1.4.1

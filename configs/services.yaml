@@ -1,0 +1,7 @@
+# GPU services started by `python -m evo.services start NAME`. Each runs in its own environment (configs/local.yaml: python).
+sam3_text:                       # text-prompted SAM3 segmentation (robot.segment in both simulators and on the real robot)
+  script: evo/sam3_server.py         # (runs in the SAM3 environment: envs/sam3.txt)
+  port: 8151
+  args: [--conf, "0.1"]
+  python: sam3
+  ping: /ping

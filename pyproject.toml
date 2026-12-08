@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "evo"
+version = "0.1.0"
+description = "EVO: self-improving embodied agents with evolving worlds"
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+classifiers = ["Private :: Do Not Upload"]     # (no licence chosen yet; package indexes refuse this classifier)
+# The core environment: practice simulator, sessions, evaluation. Exact versions: the ones the experiments ran with.
+dependencies = [
+    "mujoco==2.3.7",
+    "numpy==1.26.4",
+    "scipy==1.15.3",
+    "opencv-python-headless==4.11.0.86",
+    "pyzmq==27.0.0",
+    "PyYAML==6.0.2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==8.4.1", "ruff==0.8.4"]
+
+[tool.setuptools.packages.find]
+include = ["evo*"]
+
+[tool.setuptools.package-data]
+"evo.sim2real" = ["prompts/*.md", "bin/practice"]
+"evo.sim2sim" = ["docs/*.md", "fixtures/*.py"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "gpu: needs an NVIDIA GPU with EGL and bubblewrap (a sandboxed simulated episode)",
+    "sam3: needs the SAM3 service (python -m evo.services start sam3_text)",
+    "lab: needs the lab's internal files (assets/*.yaml groups from a local checkout; not public)",
+]
+
+[tool.ruff]
+line-length = 140
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E501", "E701", "E702", "E731", "E741"]

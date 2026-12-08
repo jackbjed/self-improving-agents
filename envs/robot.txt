@@ -1,0 +1,9 @@
+# The robot client's environment (Python 3.11; configs/local.yaml python.robot): the episode server of
+# evo.sim2real.real (cameras, the arm server's client, the recorder). The versions the experiments ran with.
+mujoco==2.3.7
+numpy==1.26.4
+scipy==1.15.3
+opencv-python==4.11.0.86
+pyrealsense2==2.56.5.9235
+pyzmq==27.0.0
+PyYAML==6.0.2

@@ -1,0 +1,61 @@
+{
+ "_about": "The 20-submission setting (the report's Fig. 14: C and D with the empty-view initialization): 20 target submissions of the same 5 development scenes, $320, 2000 MuJoCo episodes and 15 h for C and D.",
+ "model": "claude-opus-5-5",
+ "effort": "xhigh",
+ "budget_usd": {
+  "A": 20.0,
+  "build": 30.0,
+  "B": 80.0,
+  "C": 320.0,
+  "D": 320.0,
+  "E": 80.0,
+  "F": 80.0
+ },
+ "max_hours": {
+  "A": 3.0,
+  "build": 3.0,
+  "B": 10.0,
+  "C": 15.0,
+  "D": 15.0,
+  "E": 10.0,
+  "F": 10.0
+ },
+ "practice_episode_cap": 2000,
+ "build_validation_cap": 40,
+ "target_submissions": 20,
+ "submission_scenes": {
+  "B": 5,
+  "C": 5,
+  "D": 5,
+  "F": 5
+ },
+ "target_panel": 20,
+ "checkpoints_usd": [
+  2,
+  5,
+  10,
+  20,
+  30,
+  40,
+  50,
+  60,
+  70,
+  80
+ ],
+ "practice_jobs": 6,
+ "target_jobs": 6,
+ "splits": {
+  "test_id": 30,
+  "ood_appearance": 10,
+  "ood_dimensions": 10,
+  "ood_physics": 10,
+  "ood_mirrored": 30
+ },
+ "seeds": {
+  "example": 40001,
+  "dev": 41000,
+  "test_id": 45000,
+  "ood": 46000
+ },
+ "nudges": 2
+}

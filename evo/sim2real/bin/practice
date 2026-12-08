@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# The agent's one shell command inside a session (evo/sim2real/session.py: main). The launcher sets EVO_SESSION.
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/../../.." && pwd)"
+unset VIRTUAL_ENV VIRTUAL_ENV_PROMPT PYTHONPATH CONDA_PREFIX
+export PYTHONNOUSERSITE=1 MUJOCO_GL=egl
+exec "$ROOT/.venv/bin/python" -I -m evo.sim2real.session "$@"

@@ -1,0 +1,9 @@
+# The Sim2Sim target environment (ManiSkill 3): target episodes, condition F's practice, scene sets, the look.
+# Python 3.11, a CUDA GPU for SAPIEN's renderer; scripts/setup_env.sh maniskill also installs this package into it.
+mani_skill==3.0.0b21
+sapien==3.0.3
+torch==2.9.1
+numpy==1.26.4
+scipy==1.17.1
+opencv-python==4.11.0.86
+PyYAML==6.0.3

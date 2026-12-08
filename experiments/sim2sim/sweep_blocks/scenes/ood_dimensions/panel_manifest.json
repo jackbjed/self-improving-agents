@@ -1,0 +1,42 @@
+[
+ {
+  "file": "ep_00.json",
+  "sha256": "056f7e2986d7d58f028efbe5a251147dfc077f3dea549fc34c1eacadab9d5a12"
+ },
+ {
+  "file": "ep_01.json",
+  "sha256": "e8b0d0b3e8d7b248893690dd48d53e071762bd7919321d4a52f3c2edb8916d98"
+ },
+ {
+  "file": "ep_02.json",
+  "sha256": "eebf92b140b99e597ae980133220e92792ad8d8082984638c7e872c96cc24619"
+ },
+ {
+  "file": "ep_03.json",
+  "sha256": "e168eca21010afad008b7f26eefb02b9fd01de2a0cd061666a440435e3a859ad"
+ },
+ {
+  "file": "ep_04.json",
+  "sha256": "7312403f5e038f2f617afc4520dc9027cb1ec3c5bee389dc50f4a7c86c7e9edc"
+ },
+ {
+  "file": "ep_05.json",
+  "sha256": "4d3fc7524028dea84f90a4b855001408f9c0c79fcb98d7f76f8e1a0113aa21f4"
+ },
+ {
+  "file": "ep_06.json",
+  "sha256": "0ae5f7249cbc0336e5c106a33760c4a33e4568b0b63e96834775a19385367703"
+ },
+ {
+  "file": "ep_07.json",
+  "sha256": "5e220177d367285bde2856986aec2062dbc98118fb59359e6cfef1e7c11fbb96"
+ },
+ {
+  "file": "ep_08.json",
+  "sha256": "384cdf73ddefbe4a05e34824d528c879e147279226e3799e50f891091448073a"
+ },
+ {
+  "file": "ep_09.json",
+  "sha256": "3b89fea793c171289bd0d0c95ae7522e61c5bffad599e098078675c5a1159d7c"
+ }
+]

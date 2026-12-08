@@ -1,0 +1,13 @@
+# The SAM3 service's environment (Python 3.12; configs/local.yaml python.sam3): evo/sam3_server.py. The versions the
+# experiments ran with. The weights: facebook/sam3 on Hugging Face, gated (accept its terms, `hf auth login`), then
+#   envs/.sam3/bin/hf download facebook/sam3 --revision 3c879f39826c281e95690f02c7821c4de09afae7
+# The service loads that revision from the local cache (HF_HUB_OFFLINE=1).
+--extra-index-url https://download.pytorch.org/whl/cu128
+torch==2.10.0+cu128
+torchvision==0.25.0+cu128
+transformers==5.12.1
+huggingface-hub==1.20.0
+safetensors==0.8.0
+tokenizers==0.22.2
+pillow==12.2.0
+numpy==1.26.4

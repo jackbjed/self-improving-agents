@@ -1,0 +1,19 @@
+# The real runner's settings for a sweeping program (python -m evo.sim2real.real.run program --task sweeping).
+# The task's text names what is on this table: the operator gives the sponge's colour, the small objects and the
+# marker (--sponge, --pieces, --target; --scrub, --sponge-on if they apply) and they fill text_template, the wording of
+# the sweeping session's task world (its goal()), or gives the whole text (--instruction).
+text_template: >-
+  Pick up {sponge} and use it to sweep the {pieces} on the table into the target area, {target}. Every one of them
+  should end up inside that area. Leave everything else on the table where it is.
+colours: [light blue, dark blue, light green, dark green, light grey, dark grey, yellow, green, blue, pink, orange, purple,
+          grey, gray, white, black, red, brown, beige]
+program_limit_s: 600
+rig:
+  time: 3.0               # a sweep wipes in many short moves until contact, each at 5 mm/s on the rig
+  trajectories: 800
+held: >-
+  are at least 9 in 10 of the small objects inside the target area (on the sheet, or inside the tape's outline), the
+  sponge let go, nothing else moved by more than about 3 cm or tipped over (the task's success)?
+# What the operator counts after a live episode, and the keys under which a world's check reports the same count in a
+# rehearsal (--backend sim).
+count: {key: inside, what: the small objects, ended: ended inside the target area, check: [in, n]}

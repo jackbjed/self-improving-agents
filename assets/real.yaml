@@ -1,0 +1,25 @@
+# The real-robot path's files, used but not redistributed (scripts/fetch_assets.py puts them in external/). The twin
+# model's meshes (the Panda's, umi_finger.stl, twin_6522/) come with assets/sim2real.yaml.
+groups:
+  - name: panda_twin_real
+    local: panda_twin
+    license: internal project; redistribution not yet confirmed
+    dst: external/panda_twin
+    files:
+      code/real/real_sim.py: 4546303fced1c2d36a5df161e0e40895c06fd013f0653bee8a0435570edc8ab2
+      code/real/recorder.py: 9a2ac673b2ed0b5d684d9c444134b0f1b45ca12478b5f9df78e680f7fbf798c7
+      code/real/calib.json: d91b3ae633dd99bd374782a9066f63e0c07dee4bc213632a0a9f6a2f4e7296ae
+      code/stack_bench.py: fcfdb8d2f1fadc589a83c900af86a7dbf66614f18fa1151716b4c205f227a0a1
+      code/task_bench.py: 9f4377811f0df8fd2fd5c17aa84c186286583f2ab4051d3ab9414c94c96b068c
+      code/task_box.py: 4c06b1ccd6a165359207c34d68a96f6a7e5ad89615769f24c088e40a5fef490d
+      code/task_fast.py: fbe03ad443311dfdeb4a3fdb29c9e47dffdfd2c2ce8575c500d812891162302e
+      code/clutter_bench.py: 88abbc4545916e82398cfdc2a465d7b5d0a7f9de6434f455be8d8d8406afde30
+      code/press_skill.py: c4eccb3c1bb96e0d3877d6ed612d8432089d9cbc6bfc90102e5ab59645198b73
+      code/real/arm_server.py: 79d3614ae213c8a4d03f0d159a7eb093f30ddb90f239cbfd7431568747255773   # (runs on the arm's computer; the version of the reported runs)
+  - name: twin_model
+    local: panda_pick_rgbd
+    dir: vendor/panda_twin
+    license: internal project; redistribution not yet confirmed
+    dst: external/panda_twin
+    files:
+      model/twin_6522_wedge.xml: dfb9b76856c9fc105779235a2f8e827dbbffdf7d2079c3c27ad8ac18562d0e4f

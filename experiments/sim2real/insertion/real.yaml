@@ -1,0 +1,17 @@
+# The real runner's settings for an insertion program (python -m evo.sim2real.real.run program --task insertion).
+# The task's text: what the task world's goal() gives the program in simulation, word for word.
+text: >-
+  Task: put the cylinder on the stick. On the table there are a cylinder with a hole through it (standing on one of its
+  flat ends, the hole vertical) and a stand with one vertical stick. Pick up the cylinder and thread it onto the stick,
+  so that the stick passes through its hole, and let go of it: at the end the cylinder must be on the stick, the robot not
+  touching it, and the stand upright. Then open the gripper and return it to its initial pose. The hole can be as little
+  as 1.5 mm wider than the stick. The cylinder and the stand may stand on the table or on something on it; other objects
+  may be on the table.
+program_limit_s: 600      # the program's own limit, on its clock (as in the session's episodes)
+rig:                      # the rig's limits per live episode
+  time: 2.5               # robot time: this multiple of program_limit_s (moves until contact are slower on the rig)
+  trajectories: 400
+# The operator's question after a live episode (the task's success).
+held: >-
+  is the cylinder on the stick (the stick right through its hole), let go by the robot, the stand upright, the gripper
+  open and back at its start pose (the task's success)?
