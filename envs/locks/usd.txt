@@ -1,0 +1,10 @@
+# scripts/setup_env.sh usd --locked: every package of a clean installation made on 2026-12-08
+# (Linux x86-64, CPython 3.11.15, uv 0.11.19)
+coacd==1.0.14
+fast-simplification==0.2.0
+numpy==2.4.6
+pillow==13.0.0
+rtree==1.4.1
+scipy==1.17.1
+trimesh==5.2.2
+usd-core==26.11

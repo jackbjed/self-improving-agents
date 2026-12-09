@@ -1,0 +1,17 @@
+# scripts/setup_env.sh core --locked: every package of a clean installation made on 2026-12-08
+# (Linux x86-64, CPython 3.11.15, uv 0.11.19)
+absl-py==2.5.1
+glfw==2.11.0
+iniconfig==2.3.1
+mujoco==2.3.7
+numpy==1.26.4
+opencv-python-headless==4.11.0.86
+packaging==26.4
+pluggy==1.7.0
+pygments==2.21.0
+pyopengl==3.1.10
+pytest==8.4.1
+pyyaml==6.0.2
+pyzmq==27.0.0
+ruff==0.8.4
+scipy==1.15.3
