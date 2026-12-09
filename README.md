@@ -156,63 +156,55 @@ sources): a hand-written world (a block to push) and a program that pushes it, o
 
 ## This release and the reported experiments
 
-The code, settings, task texts, prompts and frozen scene sets are those of the reported experiments, with these
-differences:
+The code, settings, task texts, prompts and frozen scene sets are those of the reported experiments, with the
+differences below. The report's numbers were not recomputed with this release; its records are not in this
+repository.
 
-* **Sim2Real feedback is episodes-only.** A feedback pack holds the recorded episodes and a guide to reading them. In
-  the reported feedback rounds the agent also received platform documentation on the rig's controller and hardware
-  (Section 4.1, "Setup"); that text is not part of this release, so Sim2Real runs made with it follow a variant of the
-  reported protocol ([details](experiments/sim2real/README.md#the-feedback-protocol-of-this-release-episodes-only)).
+**Protocol and dependencies**
+
+* **Sim2Real feedback is episodes-only.** In the reported feedback rounds the agent also received platform
+  documentation on the rig's controller and hardware (Section 4.1, "Setup"). That text is not released, so Sim2Real
+  runs made here follow a variant of the reported protocol
+  ([details](experiments/sim2real/README.md#the-feedback-protocol-of-this-release-episodes-only)).
 * **Sim2Real sweeping** is included; the report covers insertion only.
-* **SAM3** is served by this repository's `evo/sam3_server.py`, not the server the experiments used; on the requests
-  checked, their masks and scores were bit-identical.
 * **The session texts** are kept word for word, including two Sim2Real passages about features this release handles
   differently (`robot.ask` images; a simulated final evaluation, which is not run automatically here).
 * **The model** is named explicitly (`claude-opus-5-5`, effort `xhigh`); the reported sessions used the CLI's alias,
   which resolved to it.
-* **Evaluation records** made with this release carry a new evaluator hash, so they are never mixed up with archived
-  ones.
-* **Sim2Sim session records**: the audit of an agent's tool calls (`audit` in a session's `manifest.json`: what they
-  named outside the workspace) also lists Glob patterns that can match outside it, where it used to look at path
-  arguments only. A session's record no longer has the `fpractice/` folder and the `fpractice` counter of its
-  `state.json`: nothing ever wrote to either.
-* **`evaluate real`** (Sim2Real) counts real-robot runs as it did: the operator's verdict decides, also for a run
-  marked as intervened, and a run without a verdict is a failure. Its default option was named `--intervened fail`
-  and its rule read as if every intervention made a failure; the option is now `--intervened count|exclude` and the
-  rule's text says what is counted.
-* **The code was formatted and its long functions split** for this release. Programs, agents and records get what
-  they got before, with one visible trace: where an episode's output shows a traceback through the platform's own
-  code (a world whose scene cannot be built, a task that raises), its frames name the new functions.
+* **SAM3** is served by this repository's `evo/sam3_server.py`, not the server the experiments used; on the requests
+  checked, masks and scores were bit-identical.
 
-Corrections made after the reported experiments. They change how results are counted or what code is accepted, so
-numbers made with this release are not counted the way the report's were; the report's numbers were not recomputed
-(the records are not in this repository).
+**Evaluation.** These corrections were made after the reported experiments, so rates made with this release are not
+counted exactly as the report's were.
 
-* **A harness failure is not a task failure.** An episode that gave no judged result of its own execution through no
-  doing of the program (a crashed process, a result not accepted as this execution's, the SAM3 service not answering)
-  used to count as a failure of the program. Now it is marked, kept out of every rate, and reported; an evaluation
-  holding one is invalid, is never reused, makes the command exit with status 1 and is refused by the aggregation.
-  Flags count such episodes as failures when that is wanted (`--count-harness-failures`, `--count-no-result`). An
-  episode whose program was still running at the wall-clock limit is counted as before, as a failure of the program;
-  it is now recorded in a class of its own, apart from harness failures and from the robot-time limit. Sim2Sim:
-  [evaluation and aggregation](experiments/sim2sim/README.md#evaluation-and-aggregation); Sim2Real:
-  [evaluation](experiments/sim2real/README.md#evaluation).
-* **Sim2Sim aggregation** states the number of runs behind every cell, gives no standard deviation for one run, and
-  makes no table from a `--select` name that matches no run or from runs evaluated on different numbers of episodes.
-  It used to average whatever it found.
-* **The SAM3 service is required at the start** of `launch init`, `run` and `evaluate` and of every episode runner.
-  Programs call `robot.segment`; without the service their episodes used to end as ordinary failures.
-* **One syntax check** (`evo/program_check.py`) serves both experiments. Sim2Real's had drifted behind Sim2Sim's: it
-  now also refuses rebinding `self` or `cls`, attributes named `os`, `sys`, `subprocess`, `builtins`, `importlib` or
-  `ctypes`, and string constants that are dunder names (`"__main__"` included). Both now apply the attribute rules to
-  names imported with `from ... import` (`from numpy import load` is refused). The rules' text given to the agent is
-  unchanged. A program the reported sessions wrote could in principle be refused now; the shipped programs and worlds
-  are not.
-* **A Sim2Real world's camera settings.** The agent's brief lets a world set a depth parameter for all cameras, or
-  for one of them. A world that set the same parameter at both levels passed the scene check and then could not be
-  built: every episode in it ended with `the world's scene could not be built: TypeError: dict() got multiple values
-  for keyword argument ...`. Now the camera's own value holds. Worlds that set a parameter at one level only are
-  built as before.
+* **A harness failure is not a task failure.** An episode with no judged result through no doing of the program (a
+  crashed process, a result not accepted as this execution's, the SAM3 service not answering) used to count as a
+  failure of the program. It is now kept out of every rate and reported, and its evaluation is invalid: never reused,
+  exit status 1, refused by the aggregation. `--count-harness-failures` and `--count-no-result` count such episodes
+  as failures instead. Sim2Sim's launcher and episode runners also check at their start that the SAM3 service
+  answers. An episode still running at the wall-clock limit remains a failure of the program, in a class of its own.
+  Details: [Sim2Sim](experiments/sim2sim/README.md#evaluation-and-aggregation),
+  [Sim2Real](experiments/sim2real/README.md#evaluation).
+* **Sim2Sim aggregation** gives the number of runs behind every cell and no standard deviation for a single run. It
+  makes no table from runs evaluated on different numbers of episodes, from a root given twice, or from a `--select`
+  file naming a run that was not found, a name that more than one run carries, or the same run twice in a group. It
+  used to average whatever it found.
+* **Real-robot runs**, by contrast, are counted as before: the operator's verdict decides, also for a run marked as
+  intervened, and a run without a verdict is a failure. The option `--intervened fail` is now
+  `--intervened count|exclude`.
+
+**Agent-written code and records**
+
+* **The syntax check** is stricter. Sim2Real's now also refuses rebinding `self` or `cls`, attributes named `os`,
+  `sys`, `subprocess`, `builtins`, `importlib` or `ctypes`, and string constants that are dunder names (`"__main__"`
+  included); both experiments now apply the attribute rules to names imported with `from ... import`. The rules'
+  text given to the agent is unchanged. A program written in a reported session could in principle be refused now;
+  the shipped programs and worlds are not.
+* **Sim2Real world cameras.** A world that set the same depth parameter for all cameras and for a single camera, as
+  the agent's brief allows, could not be built. The camera's own value now holds.
+* **Records.** Evaluation records carry a new evaluator hash, so they are never mixed up with archived ones. A
+  Sim2Sim session's audit of its agent's tool calls now also lists Glob patterns that can match outside the
+  workspace.
 
 ## Reproducing the results
 
