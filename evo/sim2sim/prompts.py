@@ -1,6 +1,8 @@
-"""The texts the agents get. ONE shared template (the interface, the rules, the task, what is in the workspace, what the
-program must be) and one block per condition that says what this session may do. The task's text, the interface and
-the first look are identical in every condition. These are the texts of the reported sessions, word for word."""
+"""The texts the agents get. ONE shared template (the interface, the rules, the task, what is in the
+workspace, what the program must be) and one block per condition that says what this session may do.
+The task's text, the interface and the first look are identical in every condition. These are the
+texts of the reported sessions, word for word."""
+
 import re
 from pathlib import Path
 
@@ -9,9 +11,11 @@ from evo.sim2sim.task import TEXT as TASK_TEXT
 
 DOCS = Path(__file__).resolve().parent / "docs"
 PAD = " " * 30
-RULES = ("Imports: only math, numpy, scipy, cv2, itertools, functools, collections, dataclasses, typing, heapq, bisect, statistics, random, "
-         "time, copy, enum, operator, numbers, abc (and their submodules). No eval, exec, open, getattr or file access (numpy's and "
-         "OpenCV's file functions included), and no attribute whose name starts with an underscore except on self.")
+RULES = (
+    "Imports: only math, numpy, scipy, cv2, itertools, functools, collections, dataclasses, typing, heapq, bisect, statistics, random, "
+    "time, copy, enum, operator, numbers, abc (and their submodules). No eval, exec, open, getattr or file access (numpy's and "
+    "OpenCV's file functions included), and no attribute whose name starts with an underscore except on self."
+)
 
 SHARED = """{interface}
 
@@ -66,95 +70,99 @@ session with `finish` when the program is as good as you can make it here.
 
 SUB = dict(
     save_program='save_program FILE --note "..."   save a file of yours as a new version of the program (v0, v1, ...). Every version is\n'
-                 '                              kept. --note: why this version (what you changed and what made you change it).',
+    "                              kept. --note: why this version (what you changed and what made you change it).",
     save_world='save_world FILE --note "..." --aim mismatch|coverage\n'
-               '                              save a file of yours as a new version of the practice world (w0, w1, ...): see\n'
-               '                              docs/worlds.md. --aim: mismatch = to make the practice world agree better with what\n'
-               '                              the target showed; coverage = to practise a wider range of cases.',
+    "                              save a file of yours as a new version of the practice world (w0, w1, ...): see\n"
+    "                              docs/worlds.md. --aim: mismatch = to make the practice world agree better with what\n"
+    "                              the target showed; coverage = to practise a wider range of cases.",
     save_world_build='save_world FILE --note "..."  save a file of yours as a version of the practice world (w0, w1, ...): see docs/worlds.md',
-    validate_world='validate_world [--world K] [--seeds S ...]\n'
-                   '                              build scenes of a practice world in the practice simulator (at most 4 a call) and run the\n'
-                   '                              harness\'s own interface check in each (it looks with the three cameras, reads the arms\' states,\n'
-                   '                              moves each arm and gripper a little): you get whether the scene loads and renders, the cameras\'\n'
-                   '                              images, and the TRUE positions of the world\'s bodies (it is your own world). Every scene\n'
-                   '                              checked counts as one episode of the session\'s simulator allowance ({cap} episodes in all).',
-    practice='practice --seeds S ... [--version V] [--world K]\n'
-             '                              run a version of the program on scenes of a practice world, in the practice simulator (MuJoCo),\n'
-             '                              at most 8 episodes a call. For each you get the verdict of the world\'s own success() (a\n'
-             '                              self-check of the practice world, NOT the target\'s judgement), how the program ended, the\n'
-             '                              robot time, the episode\'s log with the TRUE positions of the practice world\'s bodies,\n'
-             '                              and videos and frames of the same kinds as a target episode gives.\n'
-             '                              The session\'s simulator allowance is {cap} episodes in all: every practice episode started\n'
-             '                              counts one, whatever its outcome (a failed or crashed run too), and so does every\n'
-             '                              scene checked by validate_world.',
+    validate_world="validate_world [--world K] [--seeds S ...]\n"
+    "                              build scenes of a practice world in the practice simulator (at most 4 a call) and run the\n"
+    "                              harness's own interface check in each (it looks with the three cameras, reads the arms' states,\n"
+    "                              moves each arm and gripper a little): you get whether the scene loads and renders, the cameras'\n"
+    "                              images, and the TRUE positions of the world's bodies (it is your own world). Every scene\n"
+    "                              checked counts as one episode of the session's simulator allowance ({cap} episodes in all).",
+    practice="practice --seeds S ... [--version V] [--world K]\n"
+    "                              run a version of the program on scenes of a practice world, in the practice simulator (MuJoCo),\n"
+    "                              at most 8 episodes a call. For each you get the verdict of the world's own success() (a\n"
+    "                              self-check of the practice world, NOT the target's judgement), how the program ended, the\n"
+    "                              robot time, the episode's log with the TRUE positions of the practice world's bodies,\n"
+    "                              and videos and frames of the same kinds as a target episode gives.\n"
+    "                              The session's simulator allowance is {cap} episodes in all: every practice episode started\n"
+    "                              counts one, whatever its outcome (a failed or crashed run too), and so does every\n"
+    "                              scene checked by validate_world.",
     submit_target='submit_target [--version V] [--diagnosis "..."]\n'
-                  '                              run a version of the program in the TARGET environment, one fresh episode a scene. Each\n'
-                  '                              submission runs on the same {panel_w} fixed target development configurations, shared\n'
-                  '                              across B/C/D. At most {subs_w} submissions are allowed, for a maximum of {total} target\n'
-                  '                              episodes per session. The version cannot change while the batch runs. You get, for every\n'
-                  '                              episode: success or failure by the target\'s own judge, how the program ended, robot and\n'
-                  '                              wall-clock time, the program\'s log (what it printed and every robot command with its\n'
-                  '                              result and the arm\'s measured tool position), the episode\'s videos (an overview in colour;\n'
-                  '                              the head camera in colour and depth) with frames sampled from them, and the images the\n'
-                  '                              program showed; and, for the submission, the success rate. You do not get the things\' true\n'
-                  '                              positions or properties.',
+    "                              run a version of the program in the TARGET environment, one fresh episode a scene. Each\n"
+    "                              submission runs on the same {panel_w} fixed target development configurations, shared\n"
+    "                              across B/C/D. At most {subs_w} submissions are allowed, for a maximum of {total} target\n"
+    "                              episodes per session. The version cannot change while the batch runs. You get, for every\n"
+    "                              episode: success or failure by the target's own judge, how the program ended, robot and\n"
+    "                              wall-clock time, the program's log (what it printed and every robot command with its\n"
+    "                              result and the arm's measured tool position), the episode's videos (an overview in colour;\n"
+    "                              the head camera in colour and depth) with frames sampled from them, and the images the\n"
+    "                              program showed; and, for the submission, the success rate. You do not get the things' true\n"
+    "                              positions or properties.",
     save_practice='save_practice FILE --note "..."  save a file of yours as a new version of your practice file (p0, p1, ...): see docs/practice.md.\n'
-                  '                              It holds scene(scene, rng), the scenes you practise on, and success(state), your own check\n'
-                  '                              of a practice episode. Every version is kept. --note: why this version.',
-    validate_scene='validate_scene [--practice K] [--seeds S ...]\n'
-                   '                              build scenes of a practice file in the target simulator (at most 4 a call) and run the\n'
-                   '                              harness\'s own interface check in each (it looks with the three cameras, reads the arms\' states,\n'
-                   '                              moves each arm and gripper a little): you get whether the scene is valid and rests as asked,\n'
-                   '                              the scene as built, the cameras\' images, and the TRUE positions of the things. Every scene\n'
-                   '                              asked for counts as one episode of the session\'s practice allowance ({cap} episodes in all).',
-    practice_f='practice --seeds S ... [--version V] [--practice K]\n'
-               '                              run a version of the program on scenes of a practice file, IN THE TARGET SIMULATOR (the\n'
-               '                              target\'s own things, robot, sensors and physics), at most 8 episodes a call. An episode ends\n'
-               '                              when the program returns, when YOUR success(state) says so, when the robot time is spent, or\n'
-               '                              on an error. For each you get the verdict of your own success(), NOT the target judge\'s.\n'
-               '                              The official verdict is not exposed to you and does not control practice termination.\n'
-               '                              You also get how the program ended, the robot time, the episode\'s log with the TRUE\n'
-               '                              positions of the things, the scene as built,\n'
-               '                              and videos and frames of the same kinds as a target episode gives. The session\'s practice\n'
-               '                              allowance is {cap} episodes in all: every practice episode asked for counts one, whatever its\n'
-               '                              outcome (an invalid scene, a failed or crashed run too), and so does every scene checked by\n'
-               '                              validate_scene.',
+    "                              It holds scene(scene, rng), the scenes you practise on, and success(state), your own check\n"
+    "                              of a practice episode. Every version is kept. --note: why this version.",
+    validate_scene="validate_scene [--practice K] [--seeds S ...]\n"
+    "                              build scenes of a practice file in the target simulator (at most 4 a call) and run the\n"
+    "                              harness's own interface check in each (it looks with the three cameras, reads the arms' states,\n"
+    "                              moves each arm and gripper a little): you get whether the scene is valid and rests as asked,\n"
+    "                              the scene as built, the cameras' images, and the TRUE positions of the things. Every scene\n"
+    "                              asked for counts as one episode of the session's practice allowance ({cap} episodes in all).",
+    practice_f="practice --seeds S ... [--version V] [--practice K]\n"
+    "                              run a version of the program on scenes of a practice file, IN THE TARGET SIMULATOR (the\n"
+    "                              target's own things, robot, sensors and physics), at most 8 episodes a call. An episode ends\n"
+    "                              when the program returns, when YOUR success(state) says so, when the robot time is spent, or\n"
+    "                              on an error. For each you get the verdict of your own success(), NOT the target judge's.\n"
+    "                              The official verdict is not exposed to you and does not control practice termination.\n"
+    "                              You also get how the program ended, the robot time, the episode's log with the TRUE\n"
+    "                              positions of the things, the scene as built,\n"
+    "                              and videos and frames of the same kinds as a target episode gives. The session's practice\n"
+    "                              allowance is {cap} episodes in all: every practice episode asked for counts one, whatever its\n"
+    "                              outcome (an invalid scene, a failed or crashed run too), and so does every scene checked by\n"
+    "                              validate_scene.",
 )
 
 START = dict(
     build="\nYOUR JOB HERE is not the skill: it is the PRACTICE WORLD. From the look and the documents, write a world file (docs/worlds.md) "
-          "that builds, in the practice simulator (MuJoCo), scenes like the target's: the same kinds of things, with the shapes, sizes, "
-          "weights and surfaces you estimate from the look, standing where and turned how the task's text says they vary. Check with "
-          "validate_world that it loads, settles, renders and answers the interface check. Do not write or try a skill program here. "
-          "Write what you assumed and what you could not tell into notes.md: whoever practises in this world later gets these notes. "
-          "End with `finish`.",
+    "that builds, in the practice simulator (MuJoCo), scenes like the target's: the same kinds of things, with the shapes, sizes, "
+    "weights and surfaces you estimate from the look, standing where and turned how the task's text says they vary. Check with "
+    "validate_world that it loads, settles, renders and answers the interface check. Do not write or try a skill program here. "
+    "Write what you assumed and what you could not tell into notes.md: whoever practises in this world later gets these notes. "
+    "End with `finish`.",
     B="\nprogram.py in your working directory is the starting program (it is saved as v0). It was written from the same look, "
-      "without ever being run. There is no practice simulator in this session: the only place the program runs is the target, through "
-      "submit_target.",
+    "without ever being run. There is no practice simulator in this session: the only place the program runs is the target, through "
+    "submit_target.",
     C="\nprogram.py is the starting program (saved as v0; written from the same look, never run). world.py is the practice world "
-      "(saved as w0): it was built from the same look by someone who never saw the target either, and construction_notes.md is what "
-      "they noted. In this session the practice world is FIXED: you can practise in it on any scenes (seeds) you like, and read it, "
-      "but not change it.",
+    "(saved as w0): it was built from the same look by someone who never saw the target either, and construction_notes.md is what "
+    "they noted. In this session the practice world is FIXED: you can practise in it on any scenes (seeds) you like, and read it, "
+    "but not change it.",
     D="\nprogram.py is the starting program (saved as v0; written from the same look, never run). world.py is the practice world "
-      "(saved as w0): it was built from the same look by someone who never saw the target either, and construction_notes.md is what "
-      "they noted. You may revise the practice world as well as the program: its things' shapes and physical properties, its scenes, "
-      "how they vary, and its self-check; the robot, its commands, its cameras and the table stay as they are.",
+    "(saved as w0): it was built from the same look by someone who never saw the target either, and construction_notes.md is what "
+    "they noted. You may revise the practice world as well as the program: its things' shapes and physical properties, its scenes, "
+    "how they vary, and its self-check; the robot, its commands, its cameras and the table stay as they are.",
     E="\nprogram.py is the starting program (saved as v0; written from the same look, never run). world.py is the practice world "
-      "(saved as w0): it was built from the same look by someone who never saw the target either, and construction_notes.md is what "
-      "they noted. You may revise the practice world as well as the program: its things' shapes and physical properties, its scenes, "
-      "how they vary, and its self-check; the robot, its commands, its cameras and the table stay as they are. There are no runs in the "
-      "target in this session: the final program is tried there only after the session has ended, and you are not told how it went.",
+    "(saved as w0): it was built from the same look by someone who never saw the target either, and construction_notes.md is what "
+    "they noted. You may revise the practice world as well as the program: its things' shapes and physical properties, its scenes, "
+    "how they vary, and its self-check; the robot, its commands, its cameras and the table stay as they are. There are no runs in the "
+    "target in this session: the final program is tried there only after the session has ended, and you are not told how it went.",
     F="\nprogram.py is the starting program (saved as v0; written from the same look, never run). In this session you practise IN THE "
-      "TARGET SIMULATOR ITSELF: the target's own things, robot, sensors and physics. practice.py is your practice file (saved as p0; "
-      "docs/practice.md): it says which scenes you practise on (fresh ones drawn by the harness, or scenes you ask for) and holds your own "
-      "check of a practice episode, success(state), which you write and may revise. The official verdict is not exposed to you and does "
-      "not control practice termination. A practice episode is judged and ended by your own check only, from the TRUE state of the "
-      "practice scene, which your check and you may see and the program may not. The target's judge speaks only through submit_target.",
+    "TARGET SIMULATOR ITSELF: the target's own things, robot, sensors and physics. practice.py is your practice file (saved as p0; "
+    "docs/practice.md): it says which scenes you practise on (fresh ones drawn by the harness, or scenes you ask for) and holds your own "
+    "check of a practice episode, success(state), which you write and may revise. The official verdict is not exposed to you and does "
+    "not control practice termination. A practice episode is judged and ended by your own check only, from the TRUE state of the "
+    "practice scene, which your check and you may see and the program may not. The target's judge speaks only through submit_target.",
 )
-WHICH = dict(build=["save_world_build", "validate_world"], B=["save_program", "submit_target"],
-             C=["save_program", "validate_world", "practice", "submit_target"],
-             D=["save_program", "save_world", "validate_world", "practice", "submit_target"],
-             E=["save_program", "save_world", "validate_world", "practice"], F=["save_program", "save_practice", "validate_scene", "practice_f", "submit_target"])
+WHICH = dict(
+    build=["save_world_build", "validate_world"],
+    B=["save_program", "submit_target"],
+    C=["save_program", "validate_world", "practice", "submit_target"],
+    D=["save_program", "save_world", "validate_world", "practice", "submit_target"],
+    E=["save_program", "save_world", "validate_world", "practice"],
+    F=["save_program", "save_practice", "validate_scene", "practice_f", "submit_target"],
+)
 
 WORLDS_DOC = """A practice world is a Python file that makes the practice simulator's (MuJoCo's) scenes. It defines
 
@@ -204,18 +212,25 @@ FEEDBACK from an episode in the target (in feedback/...):
 Not given: the things' true positions, sizes, weights or surfaces; the judge's own measurements; the scenes' files."""
 
 # F practises in the target simulator itself: TARGET_DOC's first paragraph would contradict that
-F_TARGET = ("Final evaluation uses the same target simulator as your practice environment, on held-out configurations you cannot access. "
-            "Practice uses your own success checks; official development and final evaluations use the independent target judge.")
+F_TARGET = (
+    "Final evaluation uses the same target simulator as your practice environment, on held-out configurations you cannot access. "
+    "Practice uses your own success checks; official development and final evaluations use the independent target judge."
+)
 # (the shared text says the true positions are not given: for F that needs this)
-F_PRIVILEGED = ("During oracle-simulator practice, the development agent and its self-check can access true object positions through the documented practice "
-                "interface and logs. The executable skill cannot access privileged state. Official target-development evaluations provide only the "
-                "documented observations and feedback, without true object positions.")
+F_PRIVILEGED = (
+    "During oracle-simulator practice, the development agent and its self-check can access true object positions through the documented practice "
+    "interface and logs. The executable skill cannot access privileged state. Official target-development evaluations provide only the "
+    "documented observations and feedback, without true object positions."
+)
 
 
 def target_doc(cond):
     if cond != "F":
         return TARGET_DOC
-    i, j = TARGET_DOC.index("THE TARGET ENVIRONMENT. ") + len("THE TARGET ENVIRONMENT. "), TARGET_DOC.index("\n\nFEEDBACK from an episode in the target")
+    i, j = (
+        TARGET_DOC.index("THE TARGET ENVIRONMENT. ") + len("THE TARGET ENVIRONMENT. "),
+        TARGET_DOC.index("\n\nFEEDBACK from an episode in the target"),
+    )
     return TARGET_DOC[:i] + F_TARGET + TARGET_DOC[j:]
 
 
@@ -257,6 +272,7 @@ robot's documented interface, and nothing else."""
 
 def practice_doc():
     from evo.sim2sim.sweep_blocks import scene_gen
+
     return PRACTICE_DOC.replace("{tables}", ", ".join(scene_gen.table_names()))
 
 
@@ -264,58 +280,88 @@ def interface():
     return (DOCS / "interface.md").read_text().rstrip()
 
 
-NOTES = ("Keep notes.md as a concise running log of changes, reasons, and observed outcomes, referencing program/world versions and feedback\n"
-         "rounds. Before calling finish, write summary.md: what you tried, what the feedback showed, which program version you selected and\n"
-         "why, how it works, and what remains unresolved. Distinguish observed results from hypotheses.")
+NOTES = (
+    "Keep notes.md as a concise running log of changes, reasons, and observed outcomes, referencing program/world versions and feedback\n"
+    "rounds. Before calling finish, write summary.md: what you tried, what the feedback showed, which program version you selected and\n"
+    "why, how it works, and what remains unresolved. Distinguish observed results from hypotheses."
+)
 
-# E and F: the interface's last paragraph says an episode ends, a success, as soon as the task's conditions hold. That is
-# the official target evaluation's rule; in these two sessions' own practice it is not:
+# E and F: the interface's last paragraph says an episode ends, a success, as soon as the task's
+# conditions hold. That is the official target evaluation's rule; in these two sessions' own
+# practice it is not:
 AFTER_INTERFACE = dict(
     F="The automatic task-success termination described above applies to official target evaluations. Practice feedback and termination follow\n"
-      "the practice rules specified below.",
+    "the practice rules specified below.",
     E="During this session, all execution is in your MuJoCo practice world, using its own success checks and termination rules. The official\n"
-      "target-success criteria described above apply only to evaluation of your final program after the session ends; that feedback is not\n"
-      "returned to you.")
+    "target-success criteria described above apply only to evaluation of your final program after the session ends; that feedback is not\n"
+    "returned to you.",
+)
 
-# F: the shared text's "You are NOT given ... their true positions" would contradict what F's practice gives its developer;
-# for F it is scoped. (old, new): the old text must be found exactly once.
+# F: the shared text's "You are NOT given ... their true positions" would contradict what F's
+# practice gives its developer; for F it is scoped. (old, new): the old text must be found exactly
+# once.
 F_WORDING = (
-    ("You are NOT given, and nothing here tells: the things' exact sizes, weights and surfaces, their true positions, or\nhow the target environment is made.",
-     "The initial observation package does not provide exact object properties or true positions. During F's oracle-simulator\npractice, the development agent and "
-     "self-check additionally receive the privileged information documented below; the executable\nskill does not."),
+    (
+        "You are NOT given, and nothing here tells: the things' exact sizes, weights and surfaces, their true positions, or\nhow the target environment is made.",
+        "The initial observation package does not provide exact object properties or true positions. During F's oracle-simulator\npractice, the development agent and "
+        "self-check additionally receive the privileged information documented below; the executable\nskill does not.",
+    ),
     ("across B/C/D and across submissions", "across B/C/D/F and across submissions"),
     ("across B/C/D. At most", "across B/C/D/F. At most"),
 )
 
-# E has no target-development evaluation of any kind. Four places of the texts it shares with the other conditions speak
-# of target feedback it never gets; for E they read as below.
+# E has no target-development evaluation of any kind. Four places of the texts it shares with the
+# other conditions speak of target feedback it never gets; for E they read as below.
 E_WORDING = (
-    ("referencing program/world versions and feedback\nrounds. Before calling finish, write summary.md: what you tried, what the feedback showed, which program version you selected and",
-     "referencing program/world versions and practice\nresults. Before calling finish, write summary.md: what you tried, what practice showed, which program version you selected and"),
-    ("The {panel} target development configurations are identical\nacross B/C/D and across submissions; final evaluation feedback is never returned during development.",
-     "This session has no target development evaluations; final\nevaluation feedback is never returned."),
-    ("--aim: mismatch = to make the practice world agree better with what\n" + PAD + "the target showed; coverage = to practise a wider range of cases.",
-     "--aim: mismatch = to make the practice world agree better with the\n" + PAD + "look you were given; coverage = to practise a wider range of cases."),
-    ("and videos and frames of the same kinds as a target episode gives.",
-     "and the episode's videos (an overview in colour; the head camera in colour and depth) with frames\n" + PAD + "sampled from them."),
+    (
+        "referencing program/world versions and feedback\nrounds. Before calling finish, write summary.md: what you tried, what the feedback showed, which program version you selected and",
+        "referencing program/world versions and practice\nresults. Before calling finish, write summary.md: what you tried, what practice showed, which program version you selected and",
+    ),
+    (
+        "The {panel} target development configurations are identical\nacross B/C/D and across submissions; final evaluation feedback is never returned during development.",
+        "This session has no target development evaluations; final\nevaluation feedback is never returned.",
+    ),
+    (
+        "--aim: mismatch = to make the practice world agree better with what\n"
+        + PAD
+        + "the target showed; coverage = to practise a wider range of cases.",
+        "--aim: mismatch = to make the practice world agree better with the\n"
+        + PAD
+        + "look you were given; coverage = to practise a wider range of cases.",
+    ),
+    (
+        "and videos and frames of the same kinds as a target episode gives.",
+        "and the episode's videos (an overview in colour; the head camera in colour and depth) with frames\n"
+        + PAD
+        + "sampled from them.",
+    ),
 )
 
-# The empty-view initialization (a variant of the shared world's construction): the builder's look shows the target cell
-# with nothing on the table; four sentences of its text say so instead.
+# The empty-view initialization (a variant of the shared world's construction): the builder's look
+# shows the target cell with nothing on the table; four sentences of its text say so instead.
 EMPTY_VIEW = (
-    ("The look you are given is one example of such a scene; do not write the program for that one scene.",
-     "The look you are given shows the target cell with nothing on the table: the robot, the table and the camera stand, without the dustpan, the brush or the blocks."),
-    ("- look/: one look at a target scene, the arms at their start poses.",
-     "- look/: one look at the target cell with nothing on the table (no dustpan, brush or blocks), the arms at their start poses."),
-    ("What you need of them you estimate from what the cameras and the arms show.",
-     "The look does not show them: what you need of them you estimate from the task's text and the documents."),
-    ("with the shapes, sizes, weights and surfaces you estimate from the look,",
-     "with the shapes, sizes, weights and surfaces you estimate from the task's text (the look shows only the empty table),"),
+    (
+        "The look you are given is one example of such a scene; do not write the program for that one scene.",
+        "The look you are given shows the target cell with nothing on the table: the robot, the table and the camera stand, without the dustpan, the brush or the blocks.",
+    ),
+    (
+        "- look/: one look at a target scene, the arms at their start poses.",
+        "- look/: one look at the target cell with nothing on the table (no dustpan, brush or blocks), the arms at their start poses.",
+    ),
+    (
+        "What you need of them you estimate from what the cameras and the arms show.",
+        "The look does not show them: what you need of them you estimate from the task's text and the documents.",
+    ),
+    (
+        "with the shapes, sizes, weights and surfaces you estimate from the look,",
+        "with the shapes, sizes, weights and surfaces you estimate from the task's text (the look shows only the empty table),",
+    ),
 )
 
 
 def reword(text, pairs):
-    """Each (old, new) of pairs, where old occurs exactly once ({panel} in old stands for a number)."""
+    """Each (old, new) of pairs, where old occurs exactly once ({panel} in old stands for a
+    number)."""
     for old, new in pairs:
         pat = re.escape(old).replace(re.escape("{panel}"), r"\d+")
         found = re.findall(pat, text)
@@ -326,29 +372,54 @@ def reword(text, pairs):
 
 
 def after_interface(text, cond):
-    """E and F: their clarification right after the interface's last paragraph, before "Imports:" (in the session text,
-    and in the workspace's docs/interface.md, which repeats that part)."""
+    """E and F: their clarification right after the interface's last paragraph, before "Imports:"
+    (in the session text, and in the workspace's docs/interface.md, which repeats that part)."""
     anchor = "soon as everything the task asks for holds at once, and is a failure if that never happens within the 40 s.\n\nImports: "
-    return reword(text, [(anchor, anchor[:-len("Imports: ")] + AFTER_INTERFACE[cond] + "\n\nImports: ")])
+    return reword(
+        text, [(anchor, anchor[: -len("Imports: ")] + AFTER_INTERFACE[cond] + "\n\nImports: ")]
+    )
 
 
 def system_text(cond, cfg, empty_view=False):
-    """The text appended to a session's system prompt. cond: A, build, B, C, D, E or F. empty_view: the builder of the
-    empty-view initialization."""
+    """The text appended to a session's system prompt. cond: A, build, B, C, D, E or F. empty_view:
+    the builder of the empty-view initialization."""
     if cond == "A":
         block = A
     else:
-        words = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten"}
+        words = {
+            1: "one",
+            2: "two",
+            3: "three",
+            4: "four",
+            5: "five",
+            6: "six",
+            7: "seven",
+            8: "eight",
+            9: "nine",
+            10: "ten",
+        }
         n_p, n_s = settings.scenes(cfg, cond), int(cfg["target_submissions"])
-        subs = "\n".join(SUB[n] for n in WHICH[cond]).format(panel_w=words.get(n_p, n_p), subs_w=words.get(n_s, n_s), total=n_p * n_s,
-                                                             cap=cfg["build_validation_cap"] if cond == "build" else cfg["practice_episode_cap"])
-        block = TOOL.format(subs=subs, start=START[cond] + ("\n\n" + F_PRIVILEGED if cond == "F" else ""))
-        if cond in ("B", "C", "D", "E", "F"):                      # (the same notes-and-summary request for every developing session)
+        subs = "\n".join(SUB[n] for n in WHICH[cond]).format(
+            panel_w=words.get(n_p, n_p),
+            subs_w=words.get(n_s, n_s),
+            total=n_p * n_s,
+            cap=cfg["build_validation_cap"] if cond == "build" else cfg["practice_episode_cap"],
+        )
+        block = TOOL.format(
+            subs=subs, start=START[cond] + ("\n\n" + F_PRIVILEGED if cond == "F" else "")
+        )
+        # (the same notes-and-summary request for every developing session)
+        if cond in ("B", "C", "D", "E", "F"):
             block += "\n\n" + NOTES
         if cond in ("B", "C", "D", "F"):
             block += "\n\n" + target_doc(cond)
-    text = SHARED.format(interface=interface(), rules=RULES, task=TASK_TEXT, condition=block,
-                         panel=settings.scenes(cfg, cond if cond in ("B", "C", "D") else "C"))
+    text = SHARED.format(
+        interface=interface(),
+        rules=RULES,
+        task=TASK_TEXT,
+        condition=block,
+        panel=settings.scenes(cfg, cond if cond in ("B", "C", "D") else "C"),
+    )
     if cond == "E":
         text = after_interface(reword(text, E_WORDING), "E")
     if cond == "F":

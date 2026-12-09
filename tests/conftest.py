@@ -1,6 +1,7 @@
-"""Markers: `gpu` tests run sandboxed simulated episodes (bubblewrap and an NVIDIA GPU with EGL); `sam3` ones need the
-SAM3 service; `lab` ones need the lab's internal files (the assets/*.yaml groups fetched from a local checkout, not
-public). They are skipped where that is not available."""
+"""Markers: `gpu` tests run sandboxed simulated episodes (bubblewrap and an NVIDIA GPU with EGL);
+`sam3` ones need the SAM3 service; `lab` ones need the lab's internal files (the assets/*.yaml
+groups fetched from a local checkout, not public). They are skipped where that is not available."""
+
 import glob
 import shutil
 
@@ -30,6 +31,15 @@ def pytest_collection_modifyitems(config, items):
         if "gpu" in item.keywords and not gpu:
             item.add_marker(pytest.mark.skip(reason="needs bubblewrap and an NVIDIA GPU (EGL)"))
         if "sam3" in item.keywords and not sam3:
-            item.add_marker(pytest.mark.skip(reason="needs the SAM3 service (python -m evo.services start sam3_text)"))
+            item.add_marker(
+                pytest.mark.skip(
+                    reason="needs the SAM3 service (python -m evo.services start sam3_text)"
+                )
+            )
         if "lab" in item.keywords and lab:
-            item.add_marker(pytest.mark.skip(reason=f"needs the lab's internal files (assets group {lab}: scripts/fetch_assets.py with configs/local.yaml sources)"))
+            item.add_marker(
+                pytest.mark.skip(
+                    reason=f"needs the lab's internal files (assets group {lab}: "
+                    "scripts/fetch_assets.py with configs/local.yaml sources)"
+                )
+            )

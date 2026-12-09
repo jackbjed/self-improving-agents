@@ -1,10 +1,13 @@
-"""What runs INSIDE the sandbox: the agent-written code, with a robot (or a world state) that is nothing but a socket.
+"""What runs INSIDE the sandbox: the agent-written code, with a robot (or a world state) that is
+nothing but a socket.
 
     python -I child.py program FD      a skill program: run(robot, task)
     python -I child.py world FD        a practice-world file: scene(scene, rng), success(state)
 
-This process holds no simulator, no judge, no true state and no path of the experiment: everything it knows came through
-the socket FD, and the only things it can ask for are the calls listed by its host."""
+This process holds no simulator, no judge, no true state and no path of the experiment: everything
+it knows came through the socket FD, and the only things it can ask for are the calls listed by its
+host."""
+
 import builtins
 import linecache
 import os
@@ -67,12 +70,14 @@ def program(ch):
             if "err" in r:
                 _raise(r["err"])
             return r["ok"]
+
         call.__name__ = name
         return call
 
     class ProgramRobot:
         def __setattr__(self, k, v):
             raise AttributeError("the robot object cannot be changed")
+
     for k, v in consts.items():
         setattr(ProgramRobot, k, v)
     for name in names:
@@ -89,14 +94,15 @@ def program(ch):
         how = f"time: {e}"
     except wire.Closed:
         os._exit(3)
-    except BaseException as e:                                      # (Exception, SystemExit, KeyboardInterrupt, ...)
+    except BaseException as e:  # (Exception, SystemExit, KeyboardInterrupt, ...)
         traceback.print_exc(limit=-6)
         how = f"error: {type(e).__name__}: {str(e)[:200]}"
     ch.send({"op": "end", "how": how})
 
 
 class _State:
-    """What a practice world's success(state) gets: the TRUE state of its own things, asked from the host."""
+    """What a practice world's success(state) gets: the TRUE state of its own things, asked from the
+    host."""
 
     def __init__(self, ch, names, start):
         self._ch = ch
@@ -133,6 +139,7 @@ class _State:
 
 def world(ch):
     import json
+
     hello = ch.recv()
     code = hello["code"]
     sys.stdout = sys.stderr = _Out(ch)
@@ -140,12 +147,26 @@ def world(ch):
     ns = {"__name__": "world"}
 
     def failure(e, limit):
-        return {"err": {"type": type(e).__name__, "msg": str(e), "tb": traceback.format_exc(limit=limit)}}
+        return {
+            "err": {
+                "type": type(e).__name__,
+                "msg": str(e),
+                "tb": traceback.format_exc(limit=limit),
+            }
+        }
+
     try:
         exec(compile(code, "world.py", "exec"), ns)
-        ch.send({"op": "ready", "has_success": bool(callable(ns.get("success"))), "has_scene": bool(callable(ns.get("scene")))})
+        ch.send(
+            {
+                "op": "ready",
+                "has_success": bool(callable(ns.get("success"))),
+                "has_scene": bool(callable(ns.get("scene"))),
+            }
+        )
     except BaseException as e:
-        ch.send(dict(failure(e, -3), op="ready")); return
+        ch.send(dict(failure(e, -3), op="ready"))
+        return
     while True:
         try:
             m = ch.recv()
@@ -154,19 +175,32 @@ def world(ch):
         try:
             if m["op"] == "scene":
                 sc = ns["scene"](m["scene"], np.random.default_rng(int(m["seed"])))
-                if isinstance(sc, dict):                           # (only what a scene dict is made of crosses back)
-                    sc = json.loads(json.dumps({k: sc[k] for k in sc if isinstance(k, str)}, default=_plain))
+                if isinstance(sc, dict):  # (only what a scene dict is made of crosses back)
+                    sc = json.loads(
+                        json.dumps({k: sc[k] for k in sc if isinstance(k, str)}, default=_plain)
+                    )
                     ch.send({"op": "ret", "ok": {"dict": True, "json": json.dumps(sc)}})
                 else:
                     ch.send({"op": "ret", "ok": {"dict": False, "json": "null"}})
             elif m["op"] == "success":
                 c = ns["success"](_State(ch, m["names"], m["start"]))
                 if isinstance(c, dict):
-                    ch.send({"op": "ret", "ok": {"dict": True, "truth": bool(c.get("ok")), "json": json.dumps(c, default=str)}})
+                    ch.send(
+                        {
+                            "op": "ret",
+                            "ok": {
+                                "dict": True,
+                                "truth": bool(c.get("ok")),
+                                "json": json.dumps(c, default=str),
+                            },
+                        }
+                    )
                 else:
                     ch.send({"op": "ret", "ok": {"dict": False, "truth": bool(c), "json": "null"}})
             else:
-                ch.send({"op": "ret", "err": {"type": "ValueError", "msg": "unknown request", "tb": ""}})
+                ch.send(
+                    {"op": "ret", "err": {"type": "ValueError", "msg": "unknown request", "tb": ""}}
+                )
         except wire.Closed:
             return
         except BaseException as e:
@@ -182,11 +216,17 @@ def _plain(v):
 
 
 def limits():
-    """No file can be written (the sandbox has no writable directory but an empty /tmp in memory), no core dump, a
-    ceiling on memory. Hard limits: the code that runs next cannot raise them again."""
+    """No file can be written (the sandbox has no writable directory but an empty /tmp in memory),
+    no core dump, a ceiling on memory. Hard limits: the code that runs next cannot raise them
+    again."""
     import resource
+
     gb = 32.0
-    for what, v in ((resource.RLIMIT_FSIZE, 0), (resource.RLIMIT_CORE, 0), (resource.RLIMIT_AS, int(gb * 2 ** 30))):
+    for what, v in (
+        (resource.RLIMIT_FSIZE, 0),
+        (resource.RLIMIT_CORE, 0),
+        (resource.RLIMIT_AS, int(gb * 2**30)),
+    ):
         try:
             resource.setrlimit(what, (v, v))
         except (ValueError, OSError):

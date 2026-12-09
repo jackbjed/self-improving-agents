@@ -1,4 +1,6 @@
-"""Repository paths and the machine-local configuration (configs/local.yaml, or the file named by EVO_LOCAL_CONFIG)."""
+"""Repository paths and the machine-local configuration (configs/local.yaml, or the file named by
+EVO_LOCAL_CONFIG)."""
+
 from __future__ import annotations
 
 import os
@@ -10,15 +12,17 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = ROOT / "configs"
 EXPERIMENTS = ROOT / "experiments"
-EXTERNAL = ROOT / "external"            # files fetched by scripts/fetch_assets.py
-RUNS = ROOT / "runs"                    # default output root of experiments
+EXTERNAL = ROOT / "external"  # files fetched by scripts/fetch_assets.py
+RUNS = ROOT / "runs"  # default output root of experiments
 
 
 @lru_cache(None)
 def local() -> dict:
     f = Path(os.environ.get("EVO_LOCAL_CONFIG", CONFIGS / "local.yaml"))
     if not f.exists():
-        raise FileNotFoundError(f"{f} is missing: copy configs/local.example.yaml to configs/local.yaml and fill it in")
+        raise FileNotFoundError(
+            f"{f} is missing: copy configs/local.example.yaml to configs/local.yaml and fill it in"
+        )
     return yaml.safe_load(f.read_text()) or {}
 
 
@@ -33,7 +37,8 @@ def setting(*keys, default=None):
 
 
 def python(env: str) -> Path:
-    """The interpreter of one of the separate environments (sam3, maniskill, robot); a relative path is the repository's."""
+    """The interpreter of one of the separate environments (sam3, maniskill, robot); a relative path
+    is the repository's."""
     p = setting("python", env)
     p = ROOT / Path(p).expanduser() if p else None
     if p is None or not p.exists():
@@ -56,6 +61,9 @@ def external(*parts) -> Path:
     """A fetched file (scripts/fetch_assets.py)."""
     p = EXTERNAL.joinpath(*parts)
     if not p.exists():
-        raise FileNotFoundError(f"{p} is missing: run scripts/fetch_assets.py (assets/*.yaml: the groups with `local:` are the "
-                                "lab's files, fetched only where configs/local.yaml names their source)")
+        raise FileNotFoundError(
+            f"{p} is missing: run scripts/fetch_assets.py (assets/*.yaml: the groups with "
+            "`local:` are the "
+            "lab's files, fetched only where configs/local.yaml names their source)"
+        )
     return p

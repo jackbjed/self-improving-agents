@@ -1,15 +1,16 @@
-"""The sam3_text service: text-prompted SAM3 segmentation (facebook/sam3 through Hugging Face transformers) over local
-HTTP. It runs in the SAM3 environment (envs/sam3.txt), is started by `python -m evo.services start sam3_text`, and
-imports nothing of this package.
+"""The sam3_text service: text-prompted SAM3 segmentation (facebook/sam3 through Hugging Face
+transformers) over local HTTP. It runs in the SAM3 environment (envs/sam3.txt), is started by
+`python -m evo.services start sam3_text`, and imports nothing of this package.
 
     GET  /ping      -> "ok"
-    POST /segment   np.savez body: image (H, W, 3) uint8, phrase (str)
-                    -> np.savez_compressed: masks (K, H, W) bool, scores (K,) float32: the detections scoring at least
+    POST /segment   np.savez body: image (H, W, 3) uint8, phrase (str) -> np.savez_compressed: masks
+                    (K, H, W) bool, scores (K,) float32: the detections scoring at least
                        --conf, best first
 
-Inference is the documented transformers SAM3 pipeline (processor, model, post_process_instance_segmentation) under
-bfloat16 autocast, one request at a time.
+Inference is the documented transformers SAM3 pipeline (processor, model,
+post_process_instance_segmentation) under bfloat16 autocast, one request at a time.
 """
+
 import argparse
 import io
 import threading
@@ -21,7 +22,7 @@ from PIL import Image
 from transformers import Sam3Model, Sam3Processor
 
 MODEL_ID = "facebook/sam3"
-REVISION = "3c879f39826c281e95690f02c7821c4de09afae7"           # the weights the experiments used
+REVISION = "3c879f39826c281e95690f02c7821c4de09afae7"  # the weights the experiments used
 MASK_THRESHOLD = 0.5
 
 
@@ -31,12 +32,17 @@ def load(revision):
 
 
 def detect(model, processor, image, phrase, conf):
-    """-> masks (K, H, W) bool, scores (K,) float32: the detections of `phrase` scoring at least conf, best first."""
+    """-> masks (K, H, W) bool, scores (K,) float32: the detections of `phrase` scoring at least
+    conf, best first."""
     inputs = processor(images=Image.fromarray(image), text=phrase, return_tensors="pt").to("cuda")
     with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
         outputs = model(**inputs)
-    found = processor.post_process_instance_segmentation(outputs, threshold=conf, mask_threshold=MASK_THRESHOLD,
-                                                         target_sizes=inputs["original_sizes"].tolist())[0]
+    found = processor.post_process_instance_segmentation(
+        outputs,
+        threshold=conf,
+        mask_threshold=MASK_THRESHOLD,
+        target_sizes=inputs["original_sizes"].tolist(),
+    )[0]
     scores = found["scores"].float().cpu().numpy().reshape(-1)
     masks = found["masks"].cpu().numpy().astype(bool).reshape(len(scores), *image.shape[:2])
     best = np.argsort(-scores)
@@ -62,7 +68,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/segment":
             return self.send_error(404)
         try:
-            request = np.load(io.BytesIO(self.rfile.read(int(self.headers["Content-Length"]))), allow_pickle=False)
+            request = np.load(
+                io.BytesIO(self.rfile.read(int(self.headers["Content-Length"]))), allow_pickle=False
+            )
             masks, scores = self.server.segment(request["image"], str(request["phrase"]))
         except Exception as e:
             return self.send_error(500, f"{type(e).__name__}: {e}")
@@ -75,7 +83,11 @@ def main():
     ap = argparse.ArgumentParser(description="the sam3_text service")
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--conf", type=float, required=True, help="the lowest detection score returned")
-    ap.add_argument("--revision", default=REVISION, help="the facebook/sam3 revision (default: the experiments')")
+    ap.add_argument(
+        "--revision",
+        default=REVISION,
+        help="the facebook/sam3 revision (default: the experiments')",
+    )
     a = ap.parse_args()
     model, processor = load(a.revision)
     lock = threading.Lock()

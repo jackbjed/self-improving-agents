@@ -1,10 +1,12 @@
-"""Text-prompted SAM3 segmentation (the sam3_text service, configs/services.yaml), as robot.segment(frame, phrase) gives
-it to programs in simulation and on the real robot. A program never reaches the service itself: the host calls it.
+"""Text-prompted SAM3 segmentation (the sam3_text service, configs/services.yaml), as
+robot.segment(frame, phrase) gives it to programs in simulation and on the real robot. A program
+never reaches the service itself: the host calls it.
 
-The image is enlarged to 1008 px on its long side (INTER_CUBIC: small, far objects), segmented with the text prompt
-(detections over the service's --conf), and the masks are resized back: at most 6, best score first. A real model: it
-can miss the object, return part of it, or another object.
+The image is enlarged to 1008 px on its long side (INTER_CUBIC: small, far objects), segmented with
+the text prompt (detections over the service's --conf), and the masks are resized back: at most 6,
+best score first. A real model: it can miss the object, return part of it, or another object.
 """
+
 from __future__ import annotations
 
 import io
@@ -28,6 +30,11 @@ def segment(img, phrase):
     out = []
     for mk, score in list(zip(z["masks"], z["scores"]))[:6]:
         if sc > 1:
-            mk = cv2.resize(mk.astype(np.uint8), (img.shape[1], img.shape[0]), interpolation=cv2.INTER_AREA) > 0
+            mk = (
+                cv2.resize(
+                    mk.astype(np.uint8), (img.shape[1], img.shape[0]), interpolation=cv2.INTER_AREA
+                )
+                > 0
+            )
         out.append((mk.astype(bool), float(score)))
     return out

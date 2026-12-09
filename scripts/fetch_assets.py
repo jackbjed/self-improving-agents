@@ -1,13 +1,14 @@
 """Fetch the files this repository uses but does not redistribute, into external/ (gitignored).
 
-Every assets/*.yaml lists groups of files. A group comes either from a URL (a pinned upstream revision) or from a local
-checkout named in configs/local.yaml (sources:): the lab's own files, skipped where no source is named. Each file is
-checked against its sha256.
+Every assets/*.yaml lists groups of files. A group comes either from a URL (a pinned upstream
+revision) or from a local checkout named in configs/local.yaml (sources:): the lab's own files,
+skipped where no source is named. Each file is checked against its sha256.
 
     python scripts/fetch_assets.py              fetch every group whose source is available
     python scripts/fetch_assets.py --check      only report what is present, missing or different
     python scripts/fetch_assets.py --group NAME ...
 """
+
 from __future__ import annotations
 
 import argparse
@@ -37,7 +38,9 @@ def source_bytes(g, name):
     if "url" in g:
         with urllib.request.urlopen(f"{g['url'].rstrip('/')}/{name}", timeout=60) as r:
             return r.read()
-    return (Path(config.setting("sources", g["local"])).expanduser() / g.get("dir", ".") / name).read_bytes()
+    return (
+        Path(config.setting("sources", g["local"])).expanduser() / g.get("dir", ".") / name
+    ).read_bytes()
 
 
 def main(argv=None):
@@ -51,11 +54,20 @@ def main(argv=None):
             continue
         dst = ROOT / g["dst"]
         if "local" in g and not config.setting("sources", g["local"]):
-            print(f"{manifest}:{g['name']}: skipped (lab files: configs/local.yaml sources.{g['local']} is not set)")
+            print(
+                f"{manifest}:{g['name']}: skipped (lab files: configs/local.yaml "
+                f"sources.{g['local']} is not set)"
+            )
             continue
-        have = sum((dst / n).exists() and sha256((dst / n).read_bytes()) == h for n, h in g["files"].items())
+        have = sum(
+            (dst / n).exists() and sha256((dst / n).read_bytes()) == h
+            for n, h in g["files"].items()
+        )
         if a.check:
-            print(f"{manifest}:{g['name']}: {have}/{len(g['files'])} present ({g.get('license', 'license not stated')})")
+            print(
+                f"{manifest}:{g['name']}: {have}/{len(g['files'])} present "
+                f"({g.get('license', 'license not stated')})"
+            )
             bad += have < len(g["files"])
             continue
         try:

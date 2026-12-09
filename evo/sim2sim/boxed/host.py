@@ -1,15 +1,17 @@
 """The host side of the execution boundary: what the episode runners call.
 
-    how = run_program(code, given, task_text, log)      a skill program, in the sandbox, driving `given` (the logged robot
-                                                        object of program_robot): -> "returned" | "time: ..." | "error: ..."
+    how = run_program(code, given, task_text, log)
+        a skill program, in the sandbox, driving `given` (the logged robot object of
+        program_robot): -> "returned" | "time: ..." | "error: ..."
     w = World(code); sc = w.scene(base_scene, seed); c = w.success(state, sink); w.close()
-                                                        a practice-world file, in a sandbox of its own
+        a practice-world file, in a sandbox of its own
 
-The sandbox is evo/sandbox.py's base (bubblewrap, unprivileged namespaces, no network), with a narrower view: the
-system and the Python environment read-only, this folder's three files, NOTHING of the repository, the experiment's
-records or the home directory, no network, no device, no writable file. The child is handed one end
-of a socket pair; the host answers on the other end only the calls of the program's interface (interface_of) or STATE_QUERIES (a
-world's success(state))."""
+The sandbox is evo/sandbox.py's base (bubblewrap, unprivileged namespaces, no network), with a
+narrower view: the system and the Python environment read-only, this folder's three files, NOTHING
+of the repository, the experiment's records or the home directory, no network, no device, no
+writable file. The child is handed one end of a socket pair; the host answers on the other end only
+the calls of the program's interface (interface_of) or STATE_QUERIES (a world's success(state))."""
+
 from __future__ import annotations
 
 import json
@@ -35,17 +37,27 @@ class BoundaryError(RuntimeError):
 
 
 def child_cmd(mode, fd):
-    """The command line of a sandboxed child: this interpreter's environment read-only, /boxed = this folder."""
+    """The command line of a sandboxed child: this interpreter's environment read-only, /boxed =
+    this folder."""
     prefix, base = os.path.realpath(sys.prefix), os.path.realpath(sys.base_prefix)
-    args = sandbox.base()                                           # (the shared base: evo/sandbox.py, without network)
+    args = sandbox.base()  # (the shared base: evo/sandbox.py, without network)
     for p in dict.fromkeys([prefix, base]):
         args += ["--ro-bind", p, p]
     exe = os.path.join(prefix, "bin", "python")
-    for alias, real in _aliases(exe, [prefix, base]):               # (a venv's python may point through an alias directory of its base)
+    # (a venv's python may point through an alias directory of its base)
+    for alias, real in _aliases(exe, [prefix, base]):
         args += ["--symlink", real, alias]
     args += ["--ro-bind", str(HERE), "/boxed"]
-    env = {"HOME": "/tmp", "PATH": "/usr/bin:/bin", "PYTHONNOUSERSITE": "1", "PYTHONDONTWRITEBYTECODE": "1", "LANG": "C.UTF-8",
-           "OMP_NUM_THREADS": THREADS, "OPENBLAS_NUM_THREADS": THREADS, "MKL_NUM_THREADS": THREADS}
+    env = {
+        "HOME": "/tmp",
+        "PATH": "/usr/bin:/bin",
+        "PYTHONNOUSERSITE": "1",
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "LANG": "C.UTF-8",
+        "OMP_NUM_THREADS": THREADS,
+        "OPENBLAS_NUM_THREADS": THREADS,
+        "MKL_NUM_THREADS": THREADS,
+    }
     args += ["--clearenv"]
     for k, v in env.items():
         args += ["--setenv", k, v]
@@ -53,17 +65,26 @@ def child_cmd(mode, fd):
 
 
 def _aliases(exe, bound):
-    """Directory symlinks on the way from an interpreter's path to its real file that lie outside what is bound:
-    [(the alias, its real directory)], to be made again inside the sandbox."""
+    """Directory symlinks on the way from an interpreter's path to its real file that lie outside
+    what is bound: [(the alias, its real directory)], to be made again inside the sandbox."""
     out, p, seen = [], exe, set()
-    inside = lambda q: any(q == b or q.startswith(b + os.sep) for b in bound)
+
+    def inside(q):
+        return any(q == b or q.startswith(b + os.sep) for b in bound)
+
     while os.path.islink(p) and p not in seen:
         seen.add(p)
-        t = os.readlink(p); p = t if os.path.isabs(t) else os.path.normpath(os.path.join(os.path.dirname(p), t))
+        t = os.readlink(p)
+        p = t if os.path.isabs(t) else os.path.normpath(os.path.join(os.path.dirname(p), t))
         q = p
         while q not in ("/", ""):
             q = os.path.dirname(q)
-            if os.path.islink(q) and not inside(q) and inside(os.path.realpath(q)) and (q, os.path.realpath(q)) not in out:
+            if (
+                os.path.islink(q)
+                and not inside(q)
+                and inside(os.path.realpath(q))
+                and (q, os.path.realpath(q)) not in out
+            ):
                 out.append((q, os.path.realpath(q)))
     return out
 
@@ -73,15 +94,22 @@ class _Child:
         self.a, b = socket.socketpair()
         self.err = tempfile.TemporaryFile()
         try:
-            self.p = subprocess.Popen(child_cmd(mode, b.fileno()), pass_fds=[b.fileno()], stdin=subprocess.DEVNULL, stdout=self.err, stderr=self.err,
-                                      close_fds=True)
+            self.p = subprocess.Popen(
+                child_cmd(mode, b.fileno()),
+                pass_fds=[b.fileno()],
+                stdin=subprocess.DEVNULL,
+                stdout=self.err,
+                stderr=self.err,
+                close_fds=True,
+            )
         finally:
             b.close()
         self.ch = wire.Channel(self.a, Frame)
 
     def stderr_tail(self, n=600):
         try:
-            self.err.seek(0); return self.err.read().decode(errors="replace").strip()[-n:]
+            self.err.seek(0)
+            return self.err.read().decode(errors="replace").strip()[-n:]
         except Exception:
             return ""
 
@@ -94,7 +122,8 @@ class _Child:
             try:
                 self.p.wait(timeout=3)
             except subprocess.TimeoutExpired:
-                self.p.kill(); self.p.wait()
+                self.p.kill()
+                self.p.wait()
         code = self.p.returncode
         try:
             self.err.close()
@@ -104,7 +133,8 @@ class _Child:
 
 
 def interface_of(given):
-    """A robot object's documented interface, as it crosses the boundary: (the names of its calls, its constants)."""
+    """A robot object's documented interface, as it crosses the boundary: (the names of its calls,
+    its constants)."""
     names, consts = [], {}
     for k in dir(given):
         if k.startswith("_"):
@@ -124,8 +154,8 @@ def _err(e):
 
 
 def run_program(code, given, task_text, log):
-    """Run a skill program in the sandbox against `given`. Everything the program prints goes to `log`, in order with
-    its commands. -> how it ended."""
+    """Run a skill program in the sandbox against `given`. Everything the program prints goes to
+    `log`, in order with its commands. -> how it ended."""
     names, consts = interface_of(given)
     allowed = set(names)
     c = _Child("program")
@@ -148,11 +178,20 @@ def run_program(code, given, task_text, log):
                     r = getattr(given, name)(*a, **k)
                     try:
                         c.ch.send({"ok": r})
-                    except (TypeError, ValueError) as e:            # (a result that cannot cross: never the case for the documented calls)
-                        c.ch.send({"err": {"type": "RuntimeError", "msg": f"the result of {name} could not be passed on: {e}"}})
+                    # (a result that cannot cross: never the case for the documented calls)
+                    except (TypeError, ValueError) as e:
+                        c.ch.send(
+                            {
+                                "err": {
+                                    "type": "RuntimeError",
+                                    "msg": f"the result of {name} could not be passed on: {e}",
+                                }
+                            }
+                        )
                 except wire.Closed:
                     raise
-                except Exception as e:                              # (TimeUp, a refusal's ValueError/KeyError, ...: raised again in the program)
+                # (TimeUp, a refusal's ValueError/KeyError, ...: raised again in the program)
+                except Exception as e:
                     c.ch.send({"err": _err(e)})
             elif op == "end":
                 how = str(m.get("how", ""))[:300]
@@ -165,10 +204,14 @@ def run_program(code, given, task_text, log):
         try:
             c.p.wait(timeout=3)
         except subprocess.TimeoutExpired:
-            c.p.kill(); c.p.wait()
+            c.p.kill()
+            c.p.wait()
         tail = c.stderr_tail()
         code_ = c.close()
-        return f"error: the program's process ended without a result (exit code {code_}; {type(e).__name__})" + (f": {tail[-200:]}" if tail else "")
+        return (
+            f"error: the program's process ended without a result (exit code {code_}; "
+            f"{type(e).__name__})" + (f": {tail[-200:]}" if tail else "")
+        )
     c.close()
     return how
 
@@ -177,15 +220,21 @@ class WorldFailure(Exception):
     """The world file's own code failed: .kind, .msg, .tb (its traceback's text)."""
 
     def __init__(self, err):
-        self.kind, self.msg, self.tb = str(err.get("type")), str(err.get("msg")), str(err.get("tb") or "")
+        self.kind, self.msg, self.tb = (
+            str(err.get("type")),
+            str(err.get("msg")),
+            str(err.get("tb") or ""),
+        )
         super().__init__(f"{self.kind}: {self.msg}")
 
 
 class World:
-    """A practice-world file, loaded in a sandbox of its own (kept for the whole episode: the file's module state stays)."""
+    """A practice-world file, loaded in a sandbox of its own (kept for the whole episode: the file's
+    module state stays)."""
 
     def __init__(self, code, sink=None):
-        self.c = _Child("world"); self.sink = sink
+        self.c = _Child("world")
+        self.sink = sink
         try:
             self.c.ch.send({"code": code})
             r = self._ret(("ready",))
@@ -222,7 +271,8 @@ class World:
                 raise wire.Closed("an unknown message")
 
     def scene(self, base, seed):
-        """-> what the file's scene(scene, rng) returned, if a dict (its JSON form); None otherwise. Raises WorldFailure."""
+        """-> what the file's scene(scene, rng) returned, if a dict (its JSON form); None otherwise.
+        Raises WorldFailure."""
         self.c.ch.send({"op": "scene", "scene": base, "seed": int(seed)})
         r = self._ret(("ret",))
         return json.loads(r["json"]) if r.get("dict") else None

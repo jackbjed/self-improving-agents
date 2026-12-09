@@ -1,6 +1,8 @@
-"""Messages between a host and its sandboxed child: one length-prefixed blob = a JSON document + numpy arrays in .npy
-form (allow_pickle=False). Encodes None, bool, int, float, str, list, tuple, dict with string keys, numpy arrays and
-scalars, and camera frames. Nothing here unpickles or evaluates anything."""
+"""Messages between a host and its sandboxed child: one length-prefixed blob = a JSON document +
+numpy arrays in .npy form (allow_pickle=False). Encodes None, bool, int, float, str, list, tuple,
+dict with string keys, numpy arrays and scalars, and camera frames. Nothing here unpickles or
+evaluates anything."""
+
 import io
 import json
 import struct
@@ -8,7 +10,7 @@ import struct
 import numpy as np
 
 MAX_BYTES = 512 * 1024 * 1024
-_OK_KINDS = "biuf"                                                 # bool, int, unsigned, float arrays only (no object arrays)
+_OK_KINDS = "biuf"  # bool, int, unsigned, float arrays only (no object arrays)
 
 
 class Closed(EOFError):
@@ -28,7 +30,8 @@ def _enc(x, blobs, frame_cls):
     if isinstance(x, np.ndarray):
         if x.dtype.kind not in _OK_KINDS:
             raise TypeError(f"an array of dtype {x.dtype} cannot be sent")
-        blobs.append(np.ascontiguousarray(x)); return {"~nd": len(blobs) - 1}
+        blobs.append(np.ascontiguousarray(x))
+        return {"~nd": len(blobs) - 1}
     if frame_cls is not None and isinstance(x, frame_cls):
         return {"~frame": _enc(x.wire(), blobs, frame_cls)}
     if isinstance(x, tuple):
@@ -37,7 +40,9 @@ def _enc(x, blobs, frame_cls):
         return [_enc(v, blobs, frame_cls) for v in x]
     if isinstance(x, dict):
         if not all(isinstance(k, str) for k in x):
-            return {"~d": [[_enc(k, blobs, frame_cls), _enc(v, blobs, frame_cls)] for k, v in x.items()]}
+            return {
+                "~d": [[_enc(k, blobs, frame_cls), _enc(v, blobs, frame_cls)] for k, v in x.items()]
+            }
         return {"~o": {k: _enc(v, blobs, frame_cls) for k, v in x.items()}}
     raise TypeError(f"a value of type {type(x).__name__} cannot be sent")
 
@@ -46,7 +51,7 @@ def _dec(x, blobs, frame_cls):
     if isinstance(x, list):
         return [_dec(v, blobs, frame_cls) for v in x]
     if isinstance(x, dict):
-        (k, v), = x.items()
+        ((k, v),) = x.items()
         if k == "~o":
             return {a: _dec(b, blobs, frame_cls) for a, b in v.items()}
         if k == "~t":
@@ -74,10 +79,13 @@ def dumps(msg, frame_cls=None):
     blobs = []
     head = json.dumps(_enc(msg, blobs, frame_cls), allow_nan=False).encode()
     out = io.BytesIO()
-    out.write(struct.pack(">II", len(head), len(blobs))); out.write(head)
+    out.write(struct.pack(">II", len(head), len(blobs)))
+    out.write(head)
     for b in blobs:
-        buf = io.BytesIO(); np.lib.format.write_array(buf, b, allow_pickle=False)
-        out.write(struct.pack(">Q", buf.getbuffer().nbytes)); out.write(buf.getvalue())
+        buf = io.BytesIO()
+        np.lib.format.write_array(buf, b, allow_pickle=False)
+        out.write(struct.pack(">Q", buf.getbuffer().nbytes))
+        out.write(buf.getvalue())
     return out.getvalue()
 
 
@@ -87,7 +95,7 @@ def loads(data, frame_cls=None):
     head = json.loads(f.read(nh).decode())
     blobs = []
     for _ in range(nb):
-        n, = struct.unpack(">Q", f.read(8))
+        (n,) = struct.unpack(">Q", f.read(8))
         a = np.lib.format.read_array(io.BytesIO(f.read(n)), allow_pickle=False)
         if a.dtype.kind not in _OK_KINDS:
             raise TypeError("an array of that dtype is not accepted")
@@ -119,7 +127,7 @@ class Channel:
         return bytes(buf)
 
     def recv(self):
-        n, = struct.unpack(">Q", self._read(8))
+        (n,) = struct.unpack(">Q", self._read(8))
         if n > MAX_BYTES:
             raise Closed(f"a message of {n} bytes is refused")
         return loads(self._read(n), self.frame_cls)

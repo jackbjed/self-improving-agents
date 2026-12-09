@@ -38,9 +38,14 @@ markers = [
 ]
 
 [tool.ruff]
-line-length = 140
+line-length = 100
 target-version = "py311"
+# Condition F's agents start from this file as it is: its text is part of the protocol.
+extend-exclude = ["evo/sim2sim/fixtures"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I"]
-ignore = ["E501", "E701", "E702", "E731", "E741"]
+
+[tool.ruff.lint.per-file-ignores]
+# The agent-facing prompt texts are kept verbatim, one line of a prompt per source line.
+"evo/sim2sim/prompts.py" = ["E501"]

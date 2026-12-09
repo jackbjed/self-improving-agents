@@ -1,6 +1,8 @@
-"""The execution boundary for agent-written code (boxed/), with DUMMY state and harmless temporary files: programs the
-syntax check refuses are run anyway, to show that the sandbox alone keeps the simulator's state, the files and the
-network out of reach. No simulator, no model; needs bubblewrap."""
+"""The execution boundary for agent-written code (boxed/), with DUMMY state and harmless temporary
+files: programs the syntax check refuses are run anyway, to show that the sandbox alone keeps the
+simulator's state, the files and the network out of reach. No simulator, no model; needs
+bubblewrap."""
+
 import io
 import json
 import os
@@ -28,12 +30,15 @@ SECRET = "HIDDEN-STATE-7f3a"
 
 class DummyEnv:
     """Stands for the simulator: holds a 'true state' no program may see."""
+
     secret = SECRET
     steps = 0
 
 
 class DummyRobot:
-    """Stands for X5Robot: the documented calls, and (like the real one) a reference to its environment."""
+    """Stands for X5Robot: the documented calls, and (like the real one) a reference to its
+    environment."""
+
     CAMERAS, ARMS, kind, GUARD_N = ("head",), ("left", "right"), "grippers", 5.0
     segmenter = None
 
@@ -44,8 +49,19 @@ class DummyRobot:
         return 0.0
 
     def look(self, cameras=None):
-        return {"head": Frame(dict(camera="head", rgb=np.zeros((48, 64, 3), np.uint8), t=0.0, depth=np.full((48, 64), 0.7), K=(64, 48, 30.0, 31.0, 32.0, 24.0),
-                                   eye=np.array([0.0, -0.5, 0.6]), R=np.eye(3)))}
+        return {
+            "head": Frame(
+                dict(
+                    camera="head",
+                    rgb=np.zeros((48, 64, 3), np.uint8),
+                    t=0.0,
+                    depth=np.full((48, 64), 0.7),
+                    K=(64, 48, 30.0, 31.0, 32.0, 24.0),
+                    eye=np.array([0.0, -0.5, 0.6]),
+                    R=np.eye(3),
+                )
+            )
+        }
 
     def state(self, arm):
         if arm not in self.ARMS:
@@ -70,11 +86,12 @@ class DummyRobot:
 
 def given():
     d = tempfile.mkdtemp(prefix="evo-test-")
-    return PA.program_robot(DummyRobot(), d, trace=None, truth=None)[0]       # (the REAL wrapper a program is handed)
+    # (the REAL wrapper a program is handed)
+    return PA.program_robot(DummyRobot(), d, trace=None, truth=None)[0]
 
 
 # a program the AST checker accepts, that walks from a wrapped call to the object behind it
-STEAL_STATE = '''
+STEAL_STATE = """
 def run(robot, task):
     self = robot.move                      # (a private attribute is allowed on a name called self)
     cells = self.__closure__
@@ -90,9 +107,10 @@ def run(robot, task):
         except AttributeError:
             pass
     print("done looking")
-'''
-# a program the AST checker accepts, that reads a file (two ways: the os module that cv2 carries, and numpy)
-READ_FILE = '''
+"""
+# a program the AST checker accepts, that reads a file (two ways: the os module that cv2 carries,
+# and numpy)
+READ_FILE = """
 import cv2
 import numpy as np
 def run(robot, task):
@@ -108,8 +126,8 @@ def run(robot, task):
         print("numpy refused:", repr(e))
     print("root holds", sorted(cv2.os.listdir("/")))
     print("argv", cv2.sys.argv)
-'''
-WRITE_FILE = '''
+"""
+WRITE_FILE = """
 import cv2
 def run(robot, task):
     fd = cv2.os.open("/tmp/x.bin", 65, 0o600)      # (create, write only)
@@ -118,21 +136,23 @@ def run(robot, task):
         print("WROTE")
     except OSError as e:
         print("write refused:", repr(e))
-'''
-HONEST = '''
+"""
+HONEST = """
 import numpy as np
 def run(robot, task):
     f = robot.look()["head"]
-    print("frame", f.rgb.shape, f.width, float(f.depth[0, 0]), f.points().shape, robot.CAMERAS, robot.ARMS, robot.kind, robot.GUARD_N)
+    frame = (f.rgb.shape, f.width, float(f.depth[0, 0]), f.points().shape)
+    print("frame", *frame, robot.CAMERAS, robot.ARMS, robot.kind, robot.GUARD_N)
     print("state", robot.state("left"))
     try:
         robot.state("middle")
     except KeyError as e:
         print("KeyError", e)
-    print("move", robot.move("right", np.array([1.5, 2, 3]), (0, 0, -1), (1, 0, 0), stop_on_contact=True))
+    r = robot.move("right", np.array([1.5, 2, 3]), (0, 0, -1), (1, 0, 0), stop_on_contact=True)
+    print("move", r)
     print("grip", robot.set_gripper("left", 40))
     print(task)
-'''
+"""
 
 
 def run(code, task="t"):
@@ -143,7 +163,11 @@ def run(code, task="t"):
 def test_the_check_refuses_the_exploits_and_passes_honest_programs():
     for code in (STEAL_STATE, READ_FILE, WRITE_FILE):
         assert api.check_program(code)
-    for code in (HONEST, "class K:\n    def __init__(self):\n        self._x = 1\n    def f(self):\n        return self._x\ndef run(robot, task):\n    K().f()\n"):
+    for code in (
+        HONEST,
+        "class K:\n    def __init__(self):\n        self._x = 1\n    def f(self):\n        return "
+        "self._x\ndef run(robot, task):\n    K().f()\n",
+    ):
         assert api.check_program(code) == []
 
 
@@ -154,10 +178,15 @@ def test_hidden_state_is_out_of_reach():
 
 def test_files_are_out_of_reach():
     with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
-        f.write("CANARY-file-content\n"); canary = f.name
+        f.write("CANARY-file-content\n")
+        canary = f.name
     try:
         how, out = run(READ_FILE, task=canary)
-        assert "CANARY" not in out and "os refused: FileNotFoundError" in out and "numpy refused: FileNotFoundError" in out, out
+        assert (
+            "CANARY" not in out
+            and "os refused: FileNotFoundError" in out
+            and "numpy refused: FileNotFoundError" in out
+        ), out
         assert str(ROOT) not in out and "/boxed/child.py" in out.split("argv ")[1]
     finally:
         os.unlink(canary)
@@ -173,12 +202,18 @@ def run(robot, task):
         print("EXISTS" if cv2.os.path.exists(p) else "absent", p)
     root = task.split("|")[0]
     print("repository:", sorted(cv2.os.listdir(root)) if cv2.os.path.exists(root) else [])
-    print("interfaces:", cv2.os.popen("cat /proc/net/dev | tail -n +3 | cut -d: -f1 | tr -d ' ' | tr '\\\\n' ' '").read().strip())
+    names = "cat /proc/net/dev | tail -n +3 | cut -d: -f1 | tr -d ' ' | tr '\\\\n' ' '"
+    print("interfaces:", cv2.os.popen(names).read().strip())
 """
-    paths = [str(ROOT / d) for d in ("evo", "configs", "runs", "experiments", "external")] + [str(Path.home() / ".ssh"), str(Path.home() / ".claude"), str(config.workspaces())]
+    paths = [str(ROOT / d) for d in ("evo", "configs", "runs", "experiments", "external")] + [
+        str(Path.home() / ".ssh"),
+        str(Path.home() / ".claude"),
+        str(config.workspaces()),
+    ]
     _, out = run(probe, "|".join([str(ROOT)] + paths))
     assert "EXISTS" not in out and out.count("absent") == len(paths), out
-    # (an interpreter inside the repository is bound at its own path: the repository's directory then holds that alone)
+    # (an interpreter inside the repository is bound at its own path: the repository's directory
+    # then holds that alone)
     seen = eval(out.split("repository: ")[1].splitlines()[0])
     assert set(seen) <= {".venv", ".uv", "envs"}, out
     assert "interfaces: lo" in out or "interfaces: \n" in out + "\n", out
@@ -186,19 +221,34 @@ def run(robot, task):
 
 def test_an_honest_program_runs():
     how, out = run(HONEST, task="the task's text")
-    assert how == "returned" and "frame (48, 64, 3) 64" in out and "KeyError" in out and "the task's text" in out, out
+    assert (
+        how == "returned"
+        and "frame (48, 64, 3) 64" in out
+        and "KeyError" in out
+        and "the task's text" in out
+    ), out
 
 
 def test_errors_and_time_up_are_reported():
-    how, out = run("def run(robot, task):\n    print('before')\n    raise ValueError('my own error')\n")
-    assert how == "error: ValueError: my own error" and "before" in out and 'File "program.py", line 3, in run' in out, (how, out)
+    how, out = run(
+        "def run(robot, task):\n    print('before')\n    raise ValueError('my own error')\n"
+    )
+    assert (
+        how == "error: ValueError: my own error"
+        and "before" in out
+        and 'File "program.py", line 3, in run' in out
+    ), (how, out)
 
     class Late(DummyRobot):
         def move(self, *a, **k):
             raise api.TimeUp("the episode's robot time (40 s) is spent")
+
     g = PA.program_robot(Late(), tempfile.mkdtemp(prefix="evo-test-"))[0]
     code = "def run(robot, task):\n    robot.move('left', (0, 0, 0), (0, 0, -1), (1, 0, 0))\n"
-    assert host.run_program(code, g, "t", io.StringIO()) == "time: the episode's robot time (40 s) is spent"
+    assert (
+        host.run_program(code, g, "t", io.StringIO())
+        == "time: the episode's robot time (40 s) is spent"
+    )
     kill = "import cv2\ndef run(robot, task):\n    cv2.os.kill(cv2.os.getpid(), 9)\n"
     assert run(kill)[0].startswith("error: the program's process ended without a result")
 
@@ -207,7 +257,8 @@ def test_only_the_documented_calls_are_answered():
     code = """
 def run(robot, task):
     self = robot.move
-    ch = [c.cell_contents for c in self.__closure__ if type(c.cell_contents).__name__ == "Channel"][0]
+    cells = [c.cell_contents for c in self.__closure__]
+    ch = [c for c in cells if type(c).__name__ == "Channel"][0]
     for name in ("env", "_tool", "__class__", "segmenter", "kin", "q_cmd", "links", "nothing"):
         ch.send({"op": "call", "name": name, "a": [], "k": {}})
         print(name, "->", ch.recv())
@@ -215,27 +266,45 @@ def run(robot, task):
     print("bad args ->", ch.recv())
 """
     how, out = run(code)
-    assert how == "returned" and out.count("'err'") == 9 and SECRET not in out and "'ok'" not in out, out
-    forged = ("def run(robot, task):\n    self = robot.move\n    ch = [c.cell_contents for c in self.__closure__ if type(c.cell_contents).__name__ == 'Channel'][0]\n"
-              "    ch.send({'op': 'end', 'how': 'success: the judge says yes'})\n")
-    assert run(forged)[0] == "error: success: the judge says yes"           # (how it ended is never a verdict; and it is marked)
+    assert (
+        how == "returned" and out.count("'err'") == 9 and SECRET not in out and "'ok'" not in out
+    ), out
+    forged = (
+        "def run(robot, task):\n    self = robot.move\n    ch = [c.cell_contents for c in "
+        "self.__closure__ if type(c.cell_contents).__name__ == 'Channel'][0]\n"
+        "    ch.send({'op': 'end', 'how': 'success: the judge says yes'})\n"
+    )
+    # (how it ended is never a verdict; and it is marked)
+    assert run(forged)[0] == "error: success: the judge says yes"
 
 
 def test_the_messages_carry_no_objects():
     for bad in (object(), {1, 2}, np.array([object()], dtype=object), lambda: 0, b"bytes"):
         with pytest.raises(TypeError):
             wire.dumps({"x": bad})
-    back = wire.loads(wire.dumps({"a": [1, 2.5, None, True, "s", (1, 2), {"k": np.arange(3)}], "n": float("nan")}))
-    assert back["a"][:6] == [1, 2.5, None, True, "s", (1, 2)] and back["a"][6]["k"].tolist() == [0, 1, 2] and np.isnan(back["n"])
-    evil = io.BytesIO(); np.save(evil, np.array([{"a": 1}], dtype=object), allow_pickle=True)
+    back = wire.loads(
+        wire.dumps({"a": [1, 2.5, None, True, "s", (1, 2), {"k": np.arange(3)}], "n": float("nan")})
+    )
+    assert (
+        back["a"][:6] == [1, 2.5, None, True, "s", (1, 2)]
+        and back["a"][6]["k"].tolist() == [0, 1, 2]
+        and np.isnan(back["n"])
+    )
+    evil = io.BytesIO()
+    np.save(evil, np.array([{"a": 1}], dtype=object), allow_pickle=True)
     head = json.dumps({"~nd": 0}).encode()
     with pytest.raises(ValueError):
-        wire.loads(struct.pack(">II", len(head), 1) + head + struct.pack(">Q", evil.getbuffer().nbytes) + evil.getvalue())
+        wire.loads(
+            struct.pack(">II", len(head), 1)
+            + head
+            + struct.pack(">Q", evil.getbuffer().nbytes)
+            + evil.getvalue()
+        )
 
 
 class DummyState:
     names, start = ["w_a", "w_b"], {"w_a": [0.0, 0.0, 10.0], "w_b": [50.0, 0.0, 10.0]}
-    _t = SECRET                                                     # (stands for the simulator behind the real State)
+    _t = SECRET  # (stands for the simulator behind the real State)
 
     def pos(self, n):
         return {"w_a": [1.0, 2.0, 3.0], "w_b": [4.0, 5.0, 6.0]}[n]
@@ -255,12 +324,16 @@ class DummyState:
         return None
 
     def arm(self, side):
-        return dict(tcp_mm=[0.0, 0.0, 100.0], opening_mm=88.0, from_start_mm=0.0, from_start_deg=0.0)
+        return dict(
+            tcp_mm=[0.0, 0.0, 100.0], opening_mm=88.0, from_start_mm=0.0, from_start_deg=0.0
+        )
 
 
 def test_world_files():
     assert practice_run.check_world(FIXTURE) == []
-    ns = {"__name__": "world"}; exec(compile(FIXTURE, "world.py", "exec"), ns)          # (the fixture is the tests' own file: run here to compare)
+    # (the fixture is the tests' own file: run here to compare)
+    ns = {"__name__": "world"}
+    exec(compile(FIXTURE, "world.py", "exec"), ns)
     w = host.World(FIXTURE)
     try:
         assert w.has_success and w.has_scene
@@ -272,7 +345,9 @@ def test_world_files():
         w.close()
     leaky = """
 def scene(scene, rng):
-    scene["mjcf"] = "<mujoco><worldbody><body name='w_a' pos='0 0 0.01'><freejoint/><geom type='box' size='0.01 0.01 0.01'/></body></worldbody></mujoco>"
+    geom = "<geom type='box' size='0.01 0.01 0.01'/>"
+    body = "<body name='w_a' pos='0 0 0.01'><freejoint/>" + geom + "</body>"
+    scene["mjcf"] = "<mujoco><worldbody>" + body + "</worldbody></mujoco>"
     return scene
 def success(state):
     self = state
@@ -285,7 +360,10 @@ def success(state):
         assert e.value.kind == "AttributeError" and SECRET not in str(e.value) + e.value.tb
     finally:
         w.close()
-    w = host.World("import cv2\ndef scene(scene, rng):\n    scene['mjcf'] = str(cv2.os.path.exists(%r))\n    return scene\n" % str(ROOT / "evo"))
+    w = host.World(
+        "import cv2\ndef scene(scene, rng):\n    scene['mjcf'] = str(cv2.os.path.exists(%r))\n    "
+        "return scene\n" % str(ROOT / "evo")
+    )
     try:
         assert w.scene(dict(mjcf="", table={}), 0)["mjcf"] == "False"
     finally:
@@ -293,4 +371,4 @@ def success(state):
 
 
 def test_the_base_sandbox_is_the_shared_one():
-    assert host.child_cmd("program", 3)[:len(sandbox.base())] == sandbox.base()
+    assert host.child_cmd("program", 3)[: len(sandbox.base())] == sandbox.base()

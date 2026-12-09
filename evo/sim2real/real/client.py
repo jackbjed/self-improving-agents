@@ -1,6 +1,7 @@
-"""The episode server as the program's host reaches it (over the episode's socket), behind the interfaces RealSim
-already uses for the real arm and cameras (real_sim.RemoteArm, RealSenseCams): the program-side planner is the
-original RealSim, unchanged."""
+"""The episode server as the program's host reaches it (over the episode's socket), behind the
+interfaces RealSim already uses for the real arm and cameras (real_sim.RemoteArm, RealSenseCams):
+the program-side planner is the original RealSim, unchanged."""
+
 from __future__ import annotations
 
 import time
@@ -12,18 +13,22 @@ from . import protocol
 
 def _stop(why):
     from .twin import RobotStop
+
     return RobotStop(why)
 
 
 class Link:
-    """One REQ socket to the episode server; counts the wall time spent waiting for it, per request kind."""
+    """One REQ socket to the episode server; counts the wall time spent waiting for it, per request
+    kind."""
 
     def __init__(self, sock_path, timeout_s=900):
         import zmq
+
         self.zmq = zmq
         self.ctx = zmq.Context()
         self.sock = self.ctx.socket(zmq.REQ)
-        self.sock.setsockopt(zmq.RCVTIMEO, int(timeout_s * 1000)); self.sock.setsockopt(zmq.LINGER, 0)
+        self.sock.setsockopt(zmq.RCVTIMEO, int(timeout_s * 1000))
+        self.sock.setsockopt(zmq.LINGER, 0)
         self.sock.connect(f"ipc://{sock_path}")
         self.wait, self.n = {}, {}
 
@@ -55,8 +60,16 @@ class SocketArm:
         return r
 
     def execute(self, t, Q, grip=None, settle=False, phase=None, hold_after=0.1, guard=None):
-        return self.link.call("execute", t=np.asarray(t, float).tolist(), q=np.asarray(Q, float).tolist(), grip=grip,
-                              settle=bool(settle), phase=phase, hold_after=hold_after, guard=guard)[0]
+        return self.link.call(
+            "execute",
+            t=np.asarray(t, float).tolist(),
+            q=np.asarray(Q, float).tolist(),
+            grip=grip,
+            settle=bool(settle),
+            phase=phase,
+            hold_after=hold_after,
+            guard=guard,
+        )[0]
 
     def idle(self, T_):
         r = self.link.call("idle", T=float(T_))[0]
@@ -71,7 +84,8 @@ class SocketArm:
 
 
 class SocketCams:
-    """The two D415s as the episode server delivers them (colour, depth in m with inf = none, intrinsics)."""
+    """The two D415s as the episode server delivers them (colour, depth in m with inf = none,
+    intrinsics)."""
 
     def __init__(self, link):
         self.link = link
