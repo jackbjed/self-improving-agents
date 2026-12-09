@@ -1,7 +1,7 @@
 # EVO: Self-Improving Embodied Agents With Evolving Worlds
 
-The code of the accompanying project report, *EVO: Self-Improving Embodied Agents With Evolving Worlds*, by Jack B.
-Jedlicki (CS 2823r course project, Harvard University; not publicly released). Sections, figures and tables cited
+The code of the project report, *EVO: Self-Improving Embodied Agents With Evolving Worlds*, by Jack B.
+Jedlicki. Sections, figures and tables cited
 below are the report's.
 
 EVO is an agentic system in which a coding agent improves a robot skill by revising both the **skill program** and the
@@ -20,9 +20,10 @@ EVO is an agentic system in which a coding agent improves a robot skill by revis
 
 * A **program** is one Python file, `run(robot, task)`, using only the robot's cameras and the arm's measurements. The
   same file runs in practice and on the target, in a sandbox (no network, no files, restricted imports).
-* A **world** is restricted Python too: it builds the scene (objects, their geometry, mass and friction; the cameras'
-  noise and calibration error), can change how the robot the program sees behaves, and can set its own task text and
-  success check. Worlds are seeded, so every episode can be replayed.
+* A **world** is also written in restricted Python. It defines the scene
+(objects, geometry, mass, friction, camera noise and calibration errors),
+can modify the simulated robot's behavior, and can specify its own task
+description and success criterion. Worlds are seeded, so every episode can be replayed.
 * The agent runs in an isolated, headless Claude Code session: file tools confined to its workspace, and the session's
   command (Sim2Sim: an MCP tool, with no shell; Sim2Real, as in the reported experiments: a Bash tool allowed only that
   command, though the CLI may still run read-only commands such as `ls`). A launcher outside the agent enforces the
