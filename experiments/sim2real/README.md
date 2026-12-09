@@ -166,12 +166,12 @@ and its safety limits.
 
 Differences from the experiments in the report:
 
-* In the reported feedback rounds (EVO, fixed simulator, and the no-simulator rewrites), the feedback also had
-  platform documentation (Section 4.1, "Setup"): a description of the rig (`rig.md`: how the arm carries out guarded
-  moves, the gripper's force, the timing), and in the EVO and fixed-simulator packs a line on each episode's setup and
-  the arm server's record of its guarded lines. The protocol here is the episodes-only variant of those rounds (the
-  same session texts, word for word, without the rig description), so runs made with this release follow a different
-  protocol from the reported ones.
+* The released Sim2Real implementation uses recorded execution
+episodes as feedback. In the reported experiments, all
+conditions additionally received platform documentation
+describing the robot's controller and hardware. The EVO and
+fixed-simulator conditions also received episode setup
+descriptions and controller logs for guarded motions.
 * The session texts are kept word for word, as the reported sessions were given them. Two passages mention what this
   release handles differently: images from `robot.ask` (not available here) and a simulated final evaluation (not run
   automatically here: `evo.sim2real.evaluate sim` runs it).
