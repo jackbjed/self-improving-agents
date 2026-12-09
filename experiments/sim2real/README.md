@@ -44,6 +44,11 @@ python -m evo.sim2real.claude run --out $R/evo_r1 --continue-from $R/evo_r0 --fe
 `manifest.json` of a pack: `{"episodes": [{"name": "R1", "run": "runs/real/<run>", "version": 38}, ...]}`; the episode
 names are what the agent sees.
 
+A session is limited by its budget of model use (`--budget-usd`) and by time (`--max-hours`). **Practice episodes are
+not capped**: the agent's brief says that simulation is free, and nothing in the session counts episodes against a
+limit. The report's Algorithm 1 shows a practice budget; for Sim2Real the numbers of practice episodes it gives are
+counts of what the sessions ran, not caps (Sim2Sim does cap them: 300 simulator episodes).
+
 ## Physical runs
 
 Hardware: a Franka Panda (the left arm of the rig; the right one parked) with fin-ray fingers, a RealSense D415 on the
@@ -77,10 +82,24 @@ practice episode prints as `# the world's own task: ...`, or passes `--instructi
 rig's caps (robot time, trajectories) and the operator's verdict question. For sweeping, the operator names the
 objects on the table: `--sponge COLOUR --pieces NAME --target "COLOUR paper|tape"`.
 
-The robot's own safety limits are enforced outside the program: the rig's joint and workspace limits and the keep-out
-box of the parked arm (every move is planned whole and refused if it would break one), the tool point above 10 mm,
-guarded moves at 5 mm/s that stop on a force change, a safety stop at 35 N (the third ends the episode), and the
-caps on robot time and trajectories.
+The robot's limits, and where each one is enforced:
+
+| limit | enforced by |
+|---|---|
+| the rig's joint and workspace limits, the keep-out box of the parked arm, the tool point above 10 mm: every move is planned whole and refused if it would break one | the planner behind the program's `robot` object (`evo/sim2real/real/robot.py` over the lab's `RealSim`), which runs in the program's sandboxed process; then the arm server, which checks every trajectory it receives |
+| guarded moves: 5 mm/s, stopped when the vertical force changes by 4 N or the hand is held up by 2 mm | the arm server |
+| the safety stop: joint lag, or 35 N | the arm server |
+| the episode's caps on robot time and on the number of trajectories | the episode server (`evo/sim2real/real/server.py`), outside the sandbox |
+| each trajectory confirmed at the arm server's terminal (unless it was started with `--no-confirm`); the emergency stop | the operator |
+
+The arm server is the lab's file (`arm_server.py`, fetched, not part of this repository), so the checks that do not
+depend on the program's own process cannot be read here. The episode server forwards each trajectory to it with no
+geometric check of its own. A move that ends in a safety stop answers `SAFETY STOP: ...` and the program goes on; the
+fourth safety stop of an episode ends it (`max_stops=3` are allowed; `tests/sim2real/test_real.py` checks this on the
+simulated rig). A safety stop during a gripper command ends the episode at once, and a guarded move that stops on
+contact is not a safety stop. `robot.GUARD_N` and `robot.SAFETY_N` read 4 N and 40 N on the real robot too: they are
+the practice simulator's constants, kept so that a program reads the same values in both places, and are not the
+rig's limits above.
 
 ## Baselines
 
@@ -97,6 +116,13 @@ caps on robot time and trajectories.
   (`-- --sponge COLOUR --pieces NAME --target "COLOUR paper|tape" ...`). `--backend sim --mode live --seed N -- --world W.py`
   rehearses the loop on the simulated rig (PAID [sim]: the world's check stands in for the operator's verdict).
 
+  Each attempt's writer is limited by `--max-usd` (default 5) and `--max-minutes` (default 40), or by one budget over
+  all attempts (`--budget-usd`). The command above sets none of them, so it runs with the defaults. The command lines
+  of the reported baseline runs are not in this repository, and the report gives 74 minutes for the first program,
+  which the 40-minute default does not allow: the reported runs used other limits, which only their archived records
+  can tell. A record made with this release holds its own limits and command lines (`summary.json`:
+  `max_usd_per_attempt`, `max_minutes_per_attempt`, `budget_usd`, `commands`).
+
 ## Evaluation
 
 ```bash
@@ -106,8 +132,29 @@ python -m evo.sim2real.evaluate sim --session $R/evo_r1 --versions 0-N --worlds 
 python -m evo.sim2real.evaluate sim --program $R/evo_r1/program.py --world $R/evo_r1/worlds/wNN.py --seeds 2001-2030 --out $R/eval
 
 # real-robot success of a set of recorded runs (reads files only), with the counting rule stated
-python -m evo.sim2real.evaluate real runs/real/<run> ... --intervened fail
+python -m evo.sim2real.evaluate real runs/real/<run> ... [--intervened exclude]
 ```
+
+How episodes are counted:
+
+* **A simulated episode ends in one of three ways, kept apart.**
+  - *Judged*: the program returned, raised, was refused or used up its robot time, and the world's `success()`
+    decides.
+  - *Stopped at the wall-clock limit* (30 minutes of computing with the default settings; a program that never
+    returns and sends no robot command ends this way): a failure of the program. Its line in `episodes.jsonl` says
+    `wall_clock_limit`, and the summary gives the number of such episodes.
+  - *No result*: the episode's process crashed, so the episode was never judged, which says nothing about the
+    program. Its line says `no_result`, it is in no rate (the summary counts it apart), and `sim` and `summary` exit
+    with status 1 while there is one; the same `sim` command runs such episodes again. `--count-no-result` counts
+    them as failures instead.
+* **A real run is counted by the operator's verdict.** The verdict's `success` decides, also for a run the operator
+  marked as intervened: a run can be stopped by hand after it succeeded on its own. An intervened run whose verdict
+  is a failure is a failure, and so is a run without a verdict. `--intervened exclude` leaves the intervened runs and
+  the runs without a verdict out of the count instead. The output states the rule and how many runs of each kind
+  there are (`intervened`, `no_verdict`).
+
+Keeping episodes without a result out of the rates is a correction made after the reported experiments
+([what changed](../../README.md#this-release-and-the-reported-experiments)); real runs are counted as they were.
 
 ## The feedback protocol of this release (episodes only)
 
