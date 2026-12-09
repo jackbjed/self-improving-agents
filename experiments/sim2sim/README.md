@@ -117,11 +117,13 @@ and its practice episodes. Every run found is counted unless `--select FILE.json
 
 Every cell says how many runs it is over (`n`): a run that was not evaluated on all of a column's splits is not in
 that column, and a standard deviation is given from two runs on. No table is made, and the command exits with status
-1, when `--select` names a run that was not found, when the runs of a column were evaluated on different numbers of
-episodes, or when an evaluation is invalid (above). `--count-harness-failures` makes the table all the same, with
-those episodes counted as failures and their number printed under it. These checks were added after the reported
-experiments ([what changed](../../README.md#this-release-and-the-reported-experiments)); the report's Table 1 was
-made without them.
+1, when a root is given more than once, when `--select` names a run that was not found, a name that more than one run
+carries (two roots of one label: give them labels that differ) or the same run twice in a group, when the runs of a
+column were evaluated on different numbers of episodes, or when an evaluation is invalid (above).
+`--count-harness-failures` makes the table all the same, with those episodes counted as failures and their number
+printed under it. These checks were added after the reported experiments
+([what changed](../../README.md#this-release-and-the-reported-experiments)); the report's Table 1 was made without
+them.
 
 Any program on any scene set, and new sets from any seeds:
 

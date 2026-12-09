@@ -138,3 +138,55 @@ def test_a_selected_run_that_does_not_exist_is_refused(tmp_path):
     a = root(tmp_path, "a", {"B": ("B", dict(test_id=3), 10.0)})
     with pytest.raises(aggregate.Refused, match="not found: a/D, b/B"):
         aggregate.table(aggregate.runs([str(a)]), select={"chosen": ["a/B", "b/B"], "x": ["a/D"]})
+
+
+def test_a_run_listed_twice_in_a_selected_group_is_refused(tmp_path):
+    """A run is counted once in a group; it may be in several groups."""
+    a = root(tmp_path, "a", {"B": ("B", dict(test_id=3), 10.0), "D": ("D", dict(test_id=18), 30.0)})
+    rs = aggregate.runs([str(a)])
+    with pytest.raises(aggregate.Refused, match="more than once in a group: a/B in chosen"):
+        aggregate.table(rs, select={"chosen": ["a/B", "a/D", "a/B"], "other": ["a/D"]})
+    t = aggregate.table(rs, select={"both": ["a/B", "a/D"], "one": ["a/B"]})
+    assert t["both"]["runs"] == ["a/B", "a/D"] and t["one"]["runs"] == ["a/B"]
+    assert t["both"]["id"] == dict(mean=35.0, sd=35.4, n=2, episodes=30)  # 10 % and 60 %
+
+
+def test_a_selected_name_that_two_runs_carry_is_refused(tmp_path):
+    """Two roots whose folders have one name hold runs of one name: --select cannot tell which is
+    meant, until the roots are given labels that differ."""
+    x = root(
+        tmp_path / "x", "a", {"B": ("B", dict(test_id=3), 10.0), "D": ("D", dict(test_id=15), 30.0)}
+    )
+    y = root(tmp_path / "y", "a", {"B": ("B", dict(test_id=18), 40.0)})
+    rs = aggregate.runs([str(x), str(y)])
+    with pytest.raises(aggregate.Refused, match="more than one root holds: a/B") as e:
+        aggregate.table(rs, select={"chosen": ["a/B"]})
+    assert str(x) in str(e.value) and str(y) in str(e.value)
+    # a name that one run carries is still taken, and without --select every run is counted once
+    assert aggregate.table(rs, select={"chosen": ["a/D"]})["chosen"]["runs"] == ["a/D"]
+    assert aggregate.table(rs)["B"]["id"] == dict(mean=35.0, sd=35.4, n=2, episodes=30)
+    labelled = aggregate.runs([f"{x}=first", f"{y}=second"])
+    t = aggregate.table(labelled, select={"chosen": ["first/B", "second/B"]})
+    assert t["chosen"]["runs"] == ["first/B", "second/B"]
+    assert t["chosen"]["id"] == dict(mean=35.0, sd=35.4, n=2, episodes=30)  # 10 % and 60 %
+    # one label for two roots makes one group of them, and names --select cannot use
+    same = aggregate.runs([f"{x}=L", f"{y}=L"])
+    assert aggregate.table(same)["L"]["runs"] == ["L/B", "L/D", "L/B"]
+    with pytest.raises(aggregate.Refused, match="more than one root holds: L/B"):
+        aggregate.table(same, select={"chosen": ["L/B"]})
+
+
+def test_a_root_given_twice_is_refused(tmp_path):
+    """Its runs would be counted twice, whatever the spelling of its path or its label."""
+    a = root(tmp_path, "a", {"B": ("B", dict(test_id=3), 10.0)})
+    for again in (str(a), f"{a}/", f"{a}=B-1000", str(tmp_path / "b" / ".." / "a")):
+        with pytest.raises(aggregate.Refused, match="given more than once"):
+            aggregate.runs([str(a), again])
+    p = subprocess.run(
+        [sys.executable, "-m", "evo.sim2sim.aggregate", str(a), str(a), "--out", tmp_path / "out"],
+        capture_output=True,
+        text=True,
+        cwd=config.ROOT,
+    )
+    assert p.returncode == 1 and "given more than once" in p.stderr
+    assert not (tmp_path / "out").exists()

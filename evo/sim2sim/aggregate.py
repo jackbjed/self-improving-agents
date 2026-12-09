@@ -16,10 +16,11 @@ in the report's Table 1.
 Every cell says how many runs it is over (n): a run that was not evaluated on all of a column's
 splits is not in that column. The standard deviation is given from two runs on.
 
-No table is made (Refused; the command exits with status 1) when --select names a run that was not
-found, when the runs of a column were evaluated on different numbers of episodes, or when an
-evaluation is invalid: some of its episodes ended on a harness failure (launch.ending), which says
-nothing about the program. Such an evaluation is to be run again (launch evaluate does it).
+No table is made (Refused; the command exits with status 1) when a root is given more than once,
+when --select names a run that was not found, a name that more than one run carries or the same run
+twice in a group, when the runs of a column were evaluated on different numbers of episodes, or when
+an evaluation is invalid: some of its episodes ended on a harness failure (launch.ending), which
+says nothing about the program. Such an evaluation is to be run again (launch evaluate does it).
 --count-harness-failures makes the table all the same, with those episodes counted as failures and
 their number under the table."""
 
@@ -44,7 +45,11 @@ class Refused(Exception):
 
 def runs(roots):
     """-> [dict(root, label, session, condition, manifest, splits)] for every session with a
-    manifest."""
+    manifest. A root is given once: its runs would be counted twice otherwise."""
+    given = [str(Path(spec.partition("=")[0]).resolve()) for spec in roots]
+    twice = sorted({p for p in given if given.count(p) > 1})
+    if twice:
+        raise Refused(f"a root is given more than once: {', '.join(twice)}")
     out = []
     for spec in roots:
         path, _, label = spec.partition("=")
@@ -100,20 +105,42 @@ def mean_sd(xs):
 
 
 def grouped(all_runs, select=None):
-    """-> {group: its runs}, by --select's lists or by label / condition."""
+    """-> {group: its runs}, by --select's lists or by label / condition. A name in --select is
+    that of one run, and a group lists it once."""
     groups = {}
     if select is None:
         for r in all_runs:
             groups.setdefault(r["label"] if r["labelled"] else r["condition"], []).append(r)
         return groups
-    found = {name(r): r for r in all_runs}
-    missing = sorted({n for members in select.values() for n in members} - set(found))
+    found = {}
+    for r in all_runs:
+        found.setdefault(name(r), []).append(r)
+    named = {n for members in select.values() for n in members}
+    missing = sorted(named - set(found))
     if missing:
         raise Refused(
             f"--select names runs that were not found: {', '.join(missing)} "
             f"(there are: {', '.join(sorted(found))})"
         )
-    return {g: [found[n] for n in members] for g, members in select.items()}
+    ambiguous = [
+        f"{n} (in {', '.join(r['root'] for r in found[n])})"
+        for n in sorted(named)
+        if len(found[n]) > 1
+    ]
+    if ambiguous:
+        raise Refused(
+            f"--select names runs that more than one root holds: {'; '.join(ambiguous)}. "
+            "Give these roots labels that differ (ROOT=LABEL)."
+        )
+    repeated = [
+        f"{n} in {g}"
+        for g, members in select.items()
+        for n in sorted(set(members))
+        if members.count(n) > 1
+    ]
+    if repeated:
+        raise Refused(f"--select names a run more than once in a group: {'; '.join(repeated)}")
+    return {g: [found[n][0] for n in members] for g, members in select.items()}
 
 
 def episodes(rs):
