@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from evo import config, sandbox
+from evo.program_check import check_program
 from evo.sim2real.sim import practice, scenes
 
 WORLD = (Path(__file__).resolve().parent / "fixtures" / "world.py").read_text()
@@ -20,11 +21,11 @@ PUSH = """def run(robot, task):
 
 
 def test_program_rules():
-    assert practice.check_program(PUSH) == []
-    assert practice.check_program("import os\ndef run(robot, task):\n    os.system('id')\n")
-    assert practice.check_program("def run(robot, task):\n    open('x')\n")
-    assert practice.check_program("def run(robot, task):\n    robot._S\n")
-    assert practice.check_program("x = 1\n") == ["it does not define run(robot, task)"]
+    assert check_program(PUSH) == []
+    assert check_program("import os\ndef run(robot, task):\n    os.system('id')\n")
+    assert check_program("def run(robot, task):\n    open('x')\n")
+    assert check_program("def run(robot, task):\n    robot._S\n")
+    assert check_program("x = 1\n") == ["it does not define run(robot, task)"]
 
 
 def test_world_rules():
@@ -43,6 +44,20 @@ def test_empty_scene_and_world_scene():
         scenes.world_scene(
             dict(sc, mjcf='<mujoco><worldbody><body name="block"/></worldbody></mujoco>'), sc
         )
+
+
+def test_a_camera_own_depth_setting_holds_over_the_common_one():
+    """A world may set a depth parameter for all cameras and again for one of them (the brief:
+    "for all of them, or under "scene", ... for that one"). Such a scene used to pass the check and
+    then fail to build: TypeError, dict() got multiple values for keyword argument 'subpx'."""
+    cameras = dict(depth=dict(noise_px=0.1, dropout=0.2), scene=dict(depth=dict(noise_px=0.3)))
+    assert scenes.world_cameras(cameras) == cameras
+    base = dict(subpx=0.08, dropout=0.0, corr=0.5)
+    calib = {cam: (0.003, 0.5) for cam in scenes.CAMERAS}
+    P, Z, *_ = scenes.camera_models(dict(cameras=cameras), base, 0.275, calib)
+    assert P["scene"] == dict(subpx=0.3, dropout=0.2, corr=0.5)
+    assert P["left_wrist"] == P["right_wrist"] == dict(subpx=0.1, dropout=0.2, corr=0.5)
+    assert set(Z.values()) == {0.275} and base == dict(subpx=0.08, dropout=0.0, corr=0.5)
 
 
 @pytest.mark.gpu

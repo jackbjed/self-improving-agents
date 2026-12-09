@@ -37,7 +37,6 @@ import numpy as np
 from evo.sim2sim import SWEEP_ASSETS as A
 
 BASE = A / "layouts" / "sweep_blocks_4.json"
-TABLE_Z = 0.765
 # what the things are called in a practice scene's state
 NAMES = ("dustpan", "brush", "cube_0", "cube_1", "cube_2")
 SIM_NAME = {"dustpan": "broom_shovel", "brush": "broom"}  # ... and in the simulator
@@ -82,7 +81,7 @@ def _R(q):
     )
 
 
-def _qmul(a, b):
+def qmul(a, b):
     aw, ax, ay, az = a
     bw, bx, by, bz = b
     return [
@@ -117,7 +116,7 @@ def _turned(kind, yaw_deg):
     if kind == "cube":
         return _qz(math.radians(yaw_deg))
     q0 = pan["default_ori"] if kind == "dustpan" else brush["default_ori"]
-    return _qmul(_qz(math.radians(yaw_deg - _heading(kind, q0))), q0)
+    return qmul(_qz(math.radians(yaw_deg - _heading(kind, q0))), q0)
 
 
 def from_layout(L):
@@ -238,51 +237,58 @@ def _apart(P, Q, gap):
     return False
 
 
-def check(sc):
-    """-> the reasons this scene is not built (none: [])."""
-    bad = []
-    if not isinstance(sc, dict):
-        return ["scene() must return the scene dict"]
-    things = []
+def _placed(o):
+    """Is o a thing's place as a scene gives it: xy_mm and yaw_deg, finite numbers?"""
+    return (
+        isinstance(o, dict)
+        and _num(o.get("xy_mm"), 2) is not None
+        and _num([o.get("yaw_deg")], 1) is not None
+    )
+
+
+def _colour(v):
+    """Is v a colour: three numbers from 0 to 1?"""
+    c = _num(v, 3)
+    return c is not None and all(0 <= x <= 1 for x in c)
+
+
+def _table(t):
+    """Is t a table as a scene gives it: one of the named ones, or a plain colour?"""
+    if not isinstance(t, dict):
+        return False
+    named = isinstance(t.get("name"), str) and t["name"] in table_names() and "rgb" not in t
+    return named or (_colour(t.get("rgb")) and "name" not in t)
+
+
+def _written(sc):
+    """A scene dict's form -> (what is not written as documented, the things that are: (name, kind,
+    place))."""
+    bad, things = [], []
     for kind in ("dustpan", "brush"):
         o = sc.get(kind)
-        if (
-            not isinstance(o, dict)
-            or _num(o.get("xy_mm"), 2) is None
-            or _num([o.get("yaw_deg")], 1) is None
-        ):
-            bad.append(f'{kind}: give {{"xy_mm": [x, y], "yaw_deg": a}} with finite numbers')
-        else:
+        if _placed(o):
             things.append((kind, kind, o))
+        else:
+            bad.append(f'{kind}: give {{"xy_mm": [x, y], "yaw_deg": a}} with finite numbers')
     cubes = sc.get("cubes")
     if not isinstance(cubes, list) or len(cubes) != 3:
         bad.append("cubes: a list of exactly three (the task has three blocks)")
     else:
         for i, o in enumerate(cubes):
-            if (
-                not isinstance(o, dict)
-                or _num(o.get("xy_mm"), 2) is None
-                or _num([o.get("yaw_deg")], 1) is None
-            ):
+            if _placed(o):
+                things.append((f"cube_{i}", "cube", o))
+            else:
                 bad.append(
                     f'cubes[{i}]: give {{"xy_mm": [x, y], "yaw_deg": a}} with finite numbers'
                 )
-            else:
-                things.append((f"cube_{i}", "cube", o))
     col = sc.get("colours")
     if col is not None:
         ok = (
             isinstance(col, dict)
-            and all(
-                _num(col.get(k), 3) is not None and all(0 <= v <= 1 for v in _num(col.get(k), 3))
-                for k in ("dustpan", "brush")
-            )
+            and all(_colour(col.get(k)) for k in ("dustpan", "brush"))
             and isinstance(col.get("cubes"), list)
             and len(col["cubes"]) == 3
-            and all(
-                _num(c, 3) is not None and all(0 <= v <= 1 for v in _num(c, 3))
-                for c in col["cubes"]
-            )
+            and all(_colour(c) for c in col["cubes"])
         )
         if not ok:
             bad.append(
@@ -290,21 +296,18 @@ def check(sc):
                 "b], [r, g, b]]} with values from 0 to 1"
             )
     t = sc.get("table")
-    if t is not None:
-        if not isinstance(t, dict) or not (
-            (isinstance(t.get("name"), str) and t["name"] in table_names() and "rgb" not in t)
-            or (
-                _num(t.get("rgb"), 3) is not None
-                and all(0 <= v <= 1 for v in _num(t.get("rgb"), 3))
-                and "name" not in t
-            )
-        ):
-            bad.append(
-                f'table: {{"name": one of {list(table_names())}}} or {{"rgb": [r, g, b]}} with '
-                "values from 0 to 1"
-            )
-    if bad:
-        return bad[:10]
+    if t is not None and not _table(t):
+        bad.append(
+            f'table: {{"name": one of {list(table_names())}}} or {{"rgb": [r, g, b]}} with '
+            "values from 0 to 1"
+        )
+    return bad, things
+
+
+def _misplaced(things):
+    """The things (name, kind, place) that would lie over the table's edge, on a kept-out area or
+    too near one another."""
+    bad = []
     shapes = {n: footprint(k, o["xy_mm"], float(o["yaw_deg"])) for n, k, o in things}
     for n, parts in shapes.items():
         P = np.vstack(parts)
@@ -333,7 +336,15 @@ def check(sc):
                     f"{names[i]} and {names[j]} would overlap (every thing starts on the table, "
                     f"at least {GAP_MM:.0f} mm from the next)"
                 )
-    return bad[:10]
+    return bad
+
+
+def check(sc):
+    """-> the reasons this scene is not built (none: [])."""
+    if not isinstance(sc, dict):
+        return ["scene() must return the scene dict"]
+    bad, things = _written(sc)
+    return (bad or _misplaced(things))[:10]
 
 
 def to_layout(sc):

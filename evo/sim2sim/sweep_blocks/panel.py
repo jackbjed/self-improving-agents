@@ -25,6 +25,7 @@ import numpy as np
 
 from evo.sim2sim import SWEEP_ASSETS
 from evo.sim2sim.sweep_blocks.program_api import BACK_Y, ArmKin, tool_R
+from evo.sim2sim.sweep_blocks.scene_gen import qmul
 
 # (RoboDojo's saved layout 4: the objects, their sizes and masses)
 BASE = SWEEP_ASSETS / "layouts" / "sweep_blocks_4.json"
@@ -51,17 +52,6 @@ def reach(arm, x, y, z=0.025, closing=(1, 0, 0), approach=(0, 0, -1)):
                 if all(o[2] > 0.02 and o[1] > BACK_Y - 0.10 for o, _ in fr[2:]):
                     return True
     return False
-
-
-def qmul(a, b):
-    aw, ax, ay, az = a
-    bw, bx, by, bz = b
-    return [
-        aw * bw - ax * bx - ay * by - az * bz,
-        aw * bx + ax * bw + ay * bz - az * by,
-        aw * by - ax * bz + ay * bw + az * bx,
-        aw * bz + ax * by - ay * bx + az * bw,
-    ]
 
 
 def yaw(a):

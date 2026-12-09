@@ -135,19 +135,15 @@ def check_world_xml(text):
     return x, bad[:12]
 
 
-def build_xml(world_xml, table=None):
-    """The fixed rig + a world's things (given in the TABLE frame: z = 0 is the tabletop, metres) ->
-    MuJoCo XML text."""
-    table = dict(TABLE_DEFAULT, **(table or {}))
-    wx, bad = check_world_xml(world_xml or "<mujoco><worldbody/></mujoco>")
-    if bad:
-        raise WorldError("; ".join(bad))
+def _rig(table):
+    """The fixed rig's model, the arms dark as the target's are, with the table's colour and
+    friction."""
     x = ET.parse(S.GEN / "dual_x5.xml").getroot()
     wb = x.find("worldbody")
     for b in list(wb):
         if b.tag == "body" and b.get("name") == "cube" or b.tag == "camera":
             wb.remove(b)
-    for b in wb.iter("body"):  # (the arms dark, as the target's are)
+    for b in wb.iter("body"):
         if (b.get("name") or "")[:2] in ("L_", "R_"):
             for g in b.findall("geom"):
                 # (the robot's surface friction: 0.5)
@@ -159,7 +155,12 @@ def build_xml(world_xml, table=None):
     t.set(
         "friction", f"{float(np.clip(table.get('friction', 1.0), 0.02, 3.0))} {S.MJ_TORSION} 0.0001"
     )
-    # the head camera's stand (fixed; RoboDojo's shape in convex pieces)
+    return x
+
+
+def _add_stand(x):
+    """The head camera's stand (fixed; RoboDojo's shape in convex pieces)."""
+    wb = x.find("worldbody")
     asset = x.find("asset")
     parts = sorted((SWEEP_ASSETS / "camera_stand_collision").glob("part_*.obj"))
     st = ET.SubElement(
@@ -180,8 +181,11 @@ def build_xml(world_xml, table=None):
             contype="2",
             conaffinity="3",
         )
-    # the cameras (RoboDojo's poses and lenses; the head camera's pixels are not square: see
-    # MJTask.frame)
+
+
+def _add_cameras(wb):
+    """The robot's cameras (RoboDojo's poses and lenses; the head camera's pixels are not square:
+    see MJTask.frame) and one for people."""
     R = _cam_R(HEAD["ori"])
     ET.SubElement(
         wb,
@@ -215,9 +219,12 @@ def build_xml(world_xml, table=None):
         xyaxes=" ".join(f"{v:.6f}" for v in list(r) + list(up)),
         fovy=f"{math.degrees(0.9):.4f}",
     )
-    vis = x.find("visual")
-    ET.SubElement(vis, "map", znear="0.004", zfar="30")
-    # the world's things
+
+
+def _add_world(x, wx):
+    """A world's things (wx: its checked XML, in the table frame) into the rig's model, lifted to
+    the tabletop; their geoms get the things' contact masks unless given as ghosts (0, 0)."""
+    wb = x.find("worldbody")
     for tag in ("asset", "default"):
         src = wx.find(tag)
         if src is not None:
@@ -249,6 +256,20 @@ def build_xml(world_xml, table=None):
             if not ghost:
                 g.set("contype", "2")
                 g.set("conaffinity", "3")
+
+
+def build_xml(world_xml, table=None):
+    """The fixed rig + a world's things (given in the TABLE frame: z = 0 is the tabletop, metres) ->
+    MuJoCo XML text."""
+    table = dict(TABLE_DEFAULT, **(table or {}))
+    wx, bad = check_world_xml(world_xml or "<mujoco><worldbody/></mujoco>")
+    if bad:
+        raise WorldError("; ".join(bad))
+    x = _rig(table)
+    _add_stand(x)
+    _add_cameras(x.find("worldbody"))
+    ET.SubElement(x.find("visual"), "map", znear="0.004", zfar="30")
+    _add_world(x, wx)
     return ET.tostring(x, encoding="unicode")
 
 
@@ -500,7 +521,6 @@ class X5RobotMJ(PA.X5Robot):
         self.frng = np.random.default_rng(1)
         self.q_cmd = {a: np.zeros(6) for a in PA.ARMS}
         self.g_cmd = {a: 1.0 for a in PA.ARMS}
-        self.last_curved = False
 
     def look(self, cameras=None):
         self._time()

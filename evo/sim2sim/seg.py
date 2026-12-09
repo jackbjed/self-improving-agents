@@ -12,6 +12,12 @@ class Segmenter:
     def alive(self):
         return services.alive("sam3_text")
 
+    def require(self):
+        """Raises if the service does not answer: an episode without it would fail for a reason
+        that is the harness's, not the program's."""
+        if not self.alive():
+            raise RuntimeError(f"the SAM3 text service does not answer at {self.url}")
+
     def segment(self, img, phrase):
         self.calls += 1
         return segmentation.segment(img, phrase)

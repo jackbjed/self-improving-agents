@@ -137,23 +137,53 @@ def _file_sha(f):
     return _SHA_CACHE[k]
 
 
+def _module_file(mod, base):
+    """The evo package's file of the module `mod`, looked for from the repository and from the
+    directory `base` (not one of the package's: None)."""
+    pkg = config.ROOT / "evo"
+    parts = mod.split(".")
+    for root in (config.ROOT, base):
+        for cand in (
+            root.joinpath(*parts).with_suffix(".py"),
+            root.joinpath(*parts) / "__init__.py",
+        ):
+            if cand.is_file() and pkg in cand.resolve().parents:
+                return cand.resolve()
+    return None
+
+
+def _imported(n, f):
+    """The files that the node n of the file f's source imports (not an import: none)."""
+    if isinstance(n, ast.ImportFrom) and n.level:  # (from . import a, from ..b import c)
+        rel = f.parent
+        for _ in range(n.level - 1):
+            rel = rel.parent
+        if n.module:
+            rel = rel.joinpath(*n.module.split("."))
+        cands = [rel.with_suffix(".py"), rel / "__init__.py"]
+        cands += [rel / (a.name + ".py") for a in n.names]
+        return [c.resolve() for c in cands if c.is_file()]
+    if isinstance(n, ast.Import):
+        mods = [a.name for a in n.names]
+    elif isinstance(n, ast.ImportFrom):
+        mods = [n.module] + [n.module + "." + a.name for a in n.names]
+    else:
+        return []
+    found = []
+    for m in mods:
+        # (a.b.c: the module, and the packages on the way)
+        parts = m.split(".")
+        for k in range(len(parts), 0, -1):
+            g = _module_file(".".join(parts[:k]), f.parent)
+            if g is not None:
+                found.append(g)
+    return found
+
+
 def local_imports(entries):
     """Every file of the evo package that the entry files import, directly or not (read from their
     source: imports inside functions count). -> sorted paths."""
-    pkg = config.ROOT / "evo"
     seen, todo = set(), [Path(e).resolve() for e in entries]
-
-    def find(mod, base):
-        parts = mod.split(".")
-        for root in (config.ROOT, base):
-            for cand in (
-                root.joinpath(*parts).with_suffix(".py"),
-                root.joinpath(*parts) / "__init__.py",
-            ):
-                if cand.is_file() and pkg in cand.resolve().parents:
-                    return cand.resolve()
-        return None
-
     while todo:
         f = todo.pop()
         if f in seen:
@@ -164,29 +194,7 @@ def local_imports(entries):
         except SyntaxError:
             continue
         for n in ast.walk(tree):
-            mods = []
-            if isinstance(n, ast.Import):
-                mods = [a.name for a in n.names]
-            elif isinstance(n, ast.ImportFrom):
-                pkg_dir = f.parent
-                for _ in range(max(n.level - 1, 0)):
-                    pkg_dir = pkg_dir.parent
-                base = n.module or ""
-                if n.level:
-                    rel = pkg_dir.joinpath(*base.split(".")) if base else pkg_dir
-                    for cand in [rel.with_suffix(".py"), rel / "__init__.py"] + [
-                        rel / (a.name + ".py") for a in n.names
-                    ]:
-                        if cand.is_file():
-                            todo.append(cand.resolve())
-                    continue
-                mods = [base] + [base + "." + a.name for a in n.names]
-            for m in mods:
-                # (a.b.c: the module, and the packages on the way)
-                for k in range(len(m.split(".")), 0, -1):
-                    g = find(".".join(m.split(".")[:k]), f.parent)
-                    if g is not None:
-                        todo.append(g)
+            todo += _imported(n, f)
     return sorted(seen)
 
 

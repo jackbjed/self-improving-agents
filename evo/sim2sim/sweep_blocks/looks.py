@@ -10,8 +10,7 @@ masses, frictions and places stay.
                                                                          under "Appearance")
 
 A layout file with an "Appearance" entry is shown with it by `looks.SweepBlocks` (the task of
-env.py, plus the looks); `looks.install()` makes every later `from evo.sim2sim.sweep_blocks.env
-import SweepBlocks` give that class.
+env.py, plus the looks).
 
 How the looks are drawn (colours as sRGB 0..1; differences as CIE Lab distances, where about 2 is
 just visible):
@@ -30,6 +29,7 @@ import cv2
 import numpy as np
 
 from evo.sim2sim import SWEEP_ASSETS as A
+from evo.sim2sim.sweep_blocks import env as E
 
 # name -> a plain colour (sRGB) or a picture (under external/sim2sim/robodojo_sweep)
 TABLES = {
@@ -233,27 +233,13 @@ def apply(task):
     return True
 
 
-def _base():
-    import evo.sim2sim.sweep_blocks.env as E
-
-    return getattr(E, "_SweepBlocksPlain", E.SweepBlocks)
-
-
-class SweepBlocks(_base()):
+class SweepBlocks(E.SweepBlocks):
     """env.SweepBlocks, shown with its layout's looks."""
 
     def reset(self):
         super().reset()
         apply(self)
         return self.observe()
-
-
-def install():
-    import evo.sim2sim.sweep_blocks.env as E
-
-    if not hasattr(E, "_SweepBlocksPlain"):
-        E._SweepBlocksPlain = E.SweepBlocks
-    E.SweepBlocks = SweepBlocks
 
 
 def main():

@@ -75,6 +75,7 @@ emit(
         subtype="init",
         session_id=sid,
         model="stand-in",
+        claude_code_version="stand-in",
         cwd=str(Path.cwd()),
         mcp_servers=[dict(name=k, status="connected") for k in servers],
     )

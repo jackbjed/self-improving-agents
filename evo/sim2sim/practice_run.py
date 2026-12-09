@@ -18,7 +18,8 @@ import json
 import time
 from pathlib import Path
 
-from evo.sim2sim import api, mj
+from evo.program_check import check_program
+from evo.sim2sim import mj, provenance
 from evo.sim2sim.boxed import host as boxed
 from evo.sim2sim.sweep_blocks import program_api as PA
 
@@ -42,7 +43,7 @@ def check_world(code):
                 f"it defines {n}(...): the robot, its sensing and the task's text are fixed in "
                 "these experiments"
             )
-    bad += [b for b in api.check_program(code, needs=("scene",)) if "defines none of" not in b]
+    bad += [b for b in check_program(code, needs=("scene",)) if "defines none of" not in b]
     return bad[:12]
 
 
@@ -69,6 +70,21 @@ def load_world(path, seed):
     return world, sc
 
 
+def self_check(wd, task, won):
+    """The world's verdict on the episode: the check that ended it (won), or success(state) asked
+    at the end."""
+    if won:
+        robot_s = round(task.steps * PA.ACTION_S, 2)
+        return json.loads(json.dumps(dict(won["check"], held_at_s=robot_s), default=str))
+    if not wd.has_success:
+        return dict(ok=False, note="this world has no self-check")
+    try:
+        yes, chk = wd.success(mj.State(task))
+    except boxed.WorldFailure as e:
+        return dict(ok=False, error=f"the world's success() failed: {e.kind}: {e.msg[:200]}")
+    return chk if isinstance(chk, dict) else dict(ok=bool(yes))
+
+
 def episode(
     world,
     seed,
@@ -82,11 +98,11 @@ def episode(
 ):
     """validate: the harness's interface check of a world: the world's self-check does not end the
     episode early (it is evaluated once, at the end, on the scene as the check left it)."""
+    from evo.sim2sim import media
+
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
-    from evo.sim2sim import provenance
-
     res = dict(
         seed=int(seed),
         simulator="mujoco (practice)",
@@ -116,8 +132,6 @@ def episode(
         seg = Segmenter()
         if not seg.alive():
             seg = None
-    from evo.sim2sim import media
-
     rec = media.Recorder()
 
     def shoot():
@@ -160,30 +174,14 @@ def episode(
             f"settled, its bodies moved: {json.dumps(task.settle)}\n"
         )
         given, counts = PA.program_robot(robot, out, trace=log, truth=truth)
-        # (what the world's success() prints: into the episode's log, as before)
-        wd.sink = log.write
-        bad = api.check_program(code)
+        wd.sink = log.write  # (what the world's success() prints goes into the episode's log)
+        bad = check_program(code)
         if bad:
             how = "refused: " + "; ".join(bad)
         else:
             with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
                 how = boxed.run_program(code, given, task_text, log)  # (in the sandbox: boxed/)
-        chk = None
-        if won:
-            chk = json.loads(
-                json.dumps(
-                    dict(won["check"], held_at_s=round(task.steps * PA.ACTION_S, 2)), default=str
-                )
-            )
-        elif wd.has_success:
-            try:
-                yes, chk = wd.success(mj.State(task))
-                if not isinstance(chk, dict):
-                    chk = dict(ok=bool(yes))
-            except boxed.WorldFailure as e:
-                chk = dict(ok=False, error=f"the world's success() failed: {e.kind}: {e.msg[:200]}")
-        else:
-            chk = dict(ok=False, note="this world has no self-check")
+        chk = self_check(wd, task, won)
         log.write(
             f"# ended: {how}\n# the world's own success(): {json.dumps(chk)}\n# TRUE positions at "
             f"the end (mm): {json.dumps(truth())}\n"

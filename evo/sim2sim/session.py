@@ -10,25 +10,23 @@ workspace), not by the agent's instructions.
   D               yes           yes          yes              yes               yes
   E               yes           yes          yes              yes                -
   F: save_program, save_practice, validate_scene, practice IN THE TARGET SIMULATOR with its own
-  self-check (oracle_run.py),
-     submit_target: "oracle-simulator practice with sparse external evaluation"
-  (A has no command at all: file tools only.)   every condition with a command also has: note,
-                                                status, finish
+     self-check (oracle_run.py), submit_target: "oracle-simulator practice with sparse external
+     evaluation"
+  (A has no command at all: file tools only.)
+  every condition with a command also has: note, status, finish
 
 Records (never overwritten; saved files are made read-only):
-  versions/v<k>.py (+ .diff, the note)            every saved program worlds/w<k>.py (+ .diff) every
-                                                  saved world
-  practice/p<n>/                                  every MuJoCo practice episode validation/ world
-                                                  checks
-  rounds/round_<k>/{round.json, payload/}         every target submission: the record and the exact
-                                                  payload returned
-  fpractice/e<n>/                                 (F) every target practice episode
-  revisions.jsonl                                 every save and note, linked to the feedback round
-                                                  before it
-  checkpoints/usd_<x>/                            the latest complete program (and world) when
-                                                  spending passed $x
-  <root>/private/...                              the evaluator's own records: NOT in this
-                                                  directory"""
+  versions/v<k>.py (+ .diff, the note)       every saved program
+  worlds/w<k>.py (+ .diff)                   every saved world
+  practice/p<n>/                             every practice episode (F: in the target simulator)
+  validation/                                world checks
+  rounds/round_<k>/{round.json, payload/}    every target submission: the record and the exact
+                                             payload returned
+  revisions.jsonl                            every save and note, linked to the feedback round
+                                             before it
+  checkpoints/usd_<x>/                       the latest complete program (and world) when spending
+                                             passed $x
+  <root>/private/...                         the evaluator's own records: NOT in this directory"""
 
 from __future__ import annotations
 
@@ -40,7 +38,8 @@ import shutil
 import time
 from pathlib import Path
 
-from evo.sim2sim import api, practice, scenes, settings, target
+from evo.program_check import check_program
+from evo.sim2sim import practice, scenes, settings, target
 from evo.sim2sim.task import EPISODE_S
 
 PERMS = {
@@ -115,7 +114,6 @@ class Session:
             "checkpoints",
             "validation",
             "claude",
-            "fpractice",
         ):
             (d / n).mkdir()
         st = dict(
@@ -130,7 +128,6 @@ class Session:
             practice=dict(episodes=0, calls=0),
             validation_jobs=0,
             target=dict(rounds=0, episodes=0),
-            fpractice=dict(episodes=0),
             checkpoints=[],
             final=None,
             finished=False,
@@ -380,7 +377,7 @@ class Session:
 
     # ---- programs and worlds
     def add_program(self, code, note, source="agent"):
-        bad = api.check_program(code)
+        bad = check_program(code)
         if bad:
             raise Refused("the program was not saved: " + "; ".join(bad))
         k = len(self.st["versions"])

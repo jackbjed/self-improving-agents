@@ -23,7 +23,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
 import threading
@@ -54,63 +53,48 @@ CUT = (
 
 
 def agent_env(s, home, cfg):
-    """The CLI's environment: nothing of the caller's but PATH and the locale; a home and
-    configuration directory of the session's own; the credential of configs/local.yaml
-    (claude_code.claude_cli)."""
-    return dict(
-        PATH=os.environ.get("PATH", "/usr/bin:/bin"),
-        LANG=os.environ.get("LANG", "C.UTF-8"),
-        HOME=str(home),
-        CLAUDE_CONFIG_DIR=str(cfg),
+    """The CLI's environment (claude_code.environment) with the credential of configs/local.yaml
+    (claude_code.claude_cli) and the session's record, which the practice command reads."""
+    return claude_code.environment(
+        home,
+        cfg,
         **claude_code.claude_cli()[1],
         EVO_SESSION=str(s.dir),
-        TERM="dumb",
         BASH_DEFAULT_TIMEOUT_MS="3600000",
         BASH_MAX_TIMEOUT_MS="3600000",  # (run_episodes takes minutes)
-        DISABLE_AUTOUPDATER="1",
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
     )
 
 
 def claude_cmd(s, prompt, budget_left, model, effort, resume=None):
-    c = [
+    """The file tools, and Bash for the session's practice command only."""
+    return claude_code.command(
         claude_code.claude_cli()[0],
-        "-p",
         prompt,
-        "--output-format",
-        "stream-json",
-        "--verbose",
-        "--include-partial-messages",
-        "--restricted",
-        "--safe-mode",
-        "--setting-sources",
-        "",
-        "--tools",
-        TOOLS,
-        "--allowedTools",
-        "Read",
-        "Edit",
-        "Write",
-        "Glob",
-        "Grep",
-        f"Bash({s.cmd} *)",
-        f"Bash({s.cmd})",
-        "--permission-mode",
-        "dontAsk",
-        "--permission-prompts",
-        "none",
-        "--strict-mcp-config",
-        "--disable-slash-commands",
-        "--max-budget-usd",
-        f"{max(budget_left, 0.01):.2f}",
-        "--append-system-prompt",
         s.instructions(),
-        "--model",
-        model,
-        "--effort",
-        effort,
-    ]
-    return c + (["--resume", str(resume)] if resume else [])
+        model=model,
+        effort=effort,
+        budget_usd=max(budget_left, 0.01),
+        tools=TOOLS,
+        allowed=[*claude_code.FILE_TOOLS, f"Bash({s.cmd} *)", f"Bash({s.cmd})"],
+        partial_messages=True,
+        resume=resume,
+    )
+
+
+# what is kept of the CLI's `init` event
+INIT_KEYS = (
+    "model",
+    "tools",
+    "mcp_servers",
+    "permissionMode",
+    "claude_code_version",
+    "session_id",
+    "slash_commands",
+    "agents",
+    "skills",
+    "plugins",
+    "apiKeySource",
+)
 
 
 class Pump:
@@ -173,129 +157,30 @@ class Pump:
         return c
 
     def line(self, line):
+        """One line of the stream: kept, and its event taken into the records."""
         try:
             e = json.loads(line)
         except json.JSONDecodeError:
-            self.out.write(line if line.endswith("\n") else line + "\n")
-            self.out.flush()
+            self._keep(line)
             return
-        s, kind = self.s, e.get("type")
+        kind = e.get("type")
         if kind == "stream_event":  # (partial messages: only the token counts are taken)
-            ev = e.get("event") or {}
-            if ev.get("type") == "message_start":
-                m = ev.get("message") or {}
-                self.cur = m.get("id")
-                if self.cur and m.get("model") != "<synthetic>":
-                    self.msgs.setdefault(self.cur, dict(usage={}, model=m.get("model"), new=True))[
-                        "usage"
-                    ].update({k: v for k, v in (m.get("usage") or {}).items() if v is not None})
-            elif ev.get("type") == "message_delta" and self.cur in self.msgs:
-                self.msgs[self.cur]["usage"].update(
-                    {k: v for k, v in (ev.get("usage") or {}).items() if v is not None}
-                )
-                self.out.write(
-                    json.dumps(
-                        dict(
-                            type="usage",
-                            id=self.cur,
-                            usage=self.msgs[self.cur]["usage"],
-                            t=round(time.time(), 1),
-                        )
-                    )
-                    + "\n"
-                )
-                self.out.flush()
-                self.write()
+            self._partial(e.get("event") or {})
             return
         if kind == "system" and e.get("subtype") in ("thinking_tokens", "ui_invalidate"):
             return
-        self.out.write(line if line.endswith("\n") else line + "\n")
-        self.out.flush()
+        self._keep(line)
         key = f"{kind}/{e.get('subtype')}" if e.get("subtype") else str(kind)
         self.kinds[key] = self.kinds.get(key, 0) + 1
-        # (the subscription's usage limits, as the CLI is told)
         if isinstance(e.get("rate_limit_info"), dict):
-            info = e["rate_limit_info"]
-            wins = dict(info.get("unifiedWindows") or {})
-            if not wins and info.get("rateLimitType"):
-                wins = {
-                    info["rateLimitType"]: dict(
-                        utilization=info.get("utilization"),
-                        resetsAt=info.get("resetsAt"),
-                        status=info.get("status"),
-                    )
-                }
-            for w, v in wins.items():
-                rec = self.limits.setdefault(w, dict(first=v.get("utilization"), n=0))
-                rec.update(
-                    last=v.get("utilization"),
-                    status=v.get("status"),
-                    resets_at=v.get("resetsAt"),
-                    n=rec["n"] + 1,
-                )
+            self._limits(e["rate_limit_info"])
         if kind == "system" and e.get("subtype") == "init":
-            self.init = {
-                k: e.get(k)
-                for k in (
-                    "model",
-                    "tools",
-                    "mcp_servers",
-                    "permissionMode",
-                    "claude_code_version",
-                    "session_id",
-                    "slash_commands",
-                    "agents",
-                    "skills",
-                    "plugins",
-                    "apiKeySource",
-                )
-                if k in e
-            }
+            self.init = {k: e.get(k) for k in INIT_KEYS if k in e}
         elif kind == "system" and e.get("subtype") in ("compact_boundary", "compact"):
             self.compactions += 1
-            s._md("### (the CLI compacted the conversation)")
+            self.s._md("### (the CLI compacted the conversation)")
         elif kind == "assistant":
-            m = e.get("message") or {}
-            # (the CLI's own notice, e.g. of a limit: not a reply)
-            if m.get("model") == "<synthetic>":
-                s._md(
-                    "(the CLI: "
-                    + " ".join(
-                        c.get("text", "") for c in m.get("content") or [] if c.get("type") == "text"
-                    )[:400]
-                    + ")"
-                )
-                return
-            rec = self.msgs.setdefault(
-                m.get("id") or f"m{len(self.msgs)}", dict(usage={}, model=m.get("model"), new=True)
-            )
-            new = rec.pop("new", False)
-            # (an assistant event's output count is the message's start)
-            for k, v in (m.get("usage") or {}).items():
-                if v is not None and not (
-                    k == "output_tokens" and int(v) < int(rec["usage"].get(k) or 0)
-                ):
-                    rec["usage"][k] = v
-            for c in m.get("content") or []:
-                if c.get("type") == "text" and c.get("text"):
-                    s._md(c["text"])
-                # (the practice command writes its own entry)
-                elif c.get("type") == "tool_use" and c.get("name") != "Bash":
-                    inp = {
-                        k: (v if len(str(v)) < 400 else f"<{len(str(v))} chars>")
-                        for k, v in (c.get("input") or {}).items()
-                    }
-                    s._md(f"**{c.get('name')}** `{json.dumps(inp)[:600]}`")
-            c = self.write()
-            if new:
-                s._md(f"## turn {c['turns']}: spent ${c['usd']:.2f} of ${s.budget:.2f}")
-                s._jsonl(
-                    kind="turn",
-                    turn=c["turns"],
-                    spent=c["usd"],
-                    tokens=rec["usage"],
-                    model=rec["model"],
-                )
+            self._assistant(e.get("message") or {})
         elif kind == "result":
             self.results.append(e)
             self.denials += [
@@ -303,6 +188,104 @@ class Pump:
                 for d in e.get("permission_denials") or []
             ]
             self.write()
+
+    def _keep(self, line):
+        self.out.write(line if line.endswith("\n") else line + "\n")
+        self.out.flush()
+
+    def _partial(self, ev):
+        """A partial message's event: the token counts of the message being written, kept as a
+        `usage` line of the stream's record."""
+        if ev.get("type") == "message_start":
+            m = ev.get("message") or {}
+            self.cur = m.get("id")
+            if self.cur and m.get("model") != "<synthetic>":
+                self.msgs.setdefault(self.cur, dict(usage={}, model=m.get("model"), new=True))[
+                    "usage"
+                ].update({k: v for k, v in (m.get("usage") or {}).items() if v is not None})
+        elif ev.get("type") == "message_delta" and self.cur in self.msgs:
+            self.msgs[self.cur]["usage"].update(
+                {k: v for k, v in (ev.get("usage") or {}).items() if v is not None}
+            )
+            self.out.write(
+                json.dumps(
+                    dict(
+                        type="usage",
+                        id=self.cur,
+                        usage=self.msgs[self.cur]["usage"],
+                        t=round(time.time(), 1),
+                    )
+                )
+                + "\n"
+            )
+            self.out.flush()
+            self.write()
+
+    def _limits(self, info):
+        """The subscription's usage limits, as the CLI is told: per window, the first and the last
+        utilisation."""
+        wins = dict(info.get("unifiedWindows") or {})
+        if not wins and info.get("rateLimitType"):
+            wins = {
+                info["rateLimitType"]: dict(
+                    utilization=info.get("utilization"),
+                    resetsAt=info.get("resetsAt"),
+                    status=info.get("status"),
+                )
+            }
+        for w, v in wins.items():
+            rec = self.limits.setdefault(w, dict(first=v.get("utilization"), n=0))
+            rec.update(
+                last=v.get("utilization"),
+                status=v.get("status"),
+                resets_at=v.get("resetsAt"),
+                n=rec["n"] + 1,
+            )
+
+    def _assistant(self, m):
+        """A message of the agent: its token counts, its text and its tool calls into the
+        transcript, and a turn's entry when the message is new."""
+        s = self.s
+        # (the CLI's own notice, e.g. of a limit: not a reply)
+        if m.get("model") == "<synthetic>":
+            s._md(
+                "(the CLI: "
+                + " ".join(
+                    c.get("text", "") for c in m.get("content") or [] if c.get("type") == "text"
+                )[:400]
+                + ")"
+            )
+            return
+        rec = self.msgs.setdefault(
+            m.get("id") or f"m{len(self.msgs)}", dict(usage={}, model=m.get("model"), new=True)
+        )
+        new = rec.pop("new", False)
+        # (an assistant event's output count is the message's start)
+        for k, v in (m.get("usage") or {}).items():
+            if v is not None and not (
+                k == "output_tokens" and int(v) < int(rec["usage"].get(k) or 0)
+            ):
+                rec["usage"][k] = v
+        for c in m.get("content") or []:
+            if c.get("type") == "text" and c.get("text"):
+                s._md(c["text"])
+            # (the practice command writes its own entry)
+            elif c.get("type") == "tool_use" and c.get("name") != "Bash":
+                inp = {
+                    k: (v if len(str(v)) < 400 else f"<{len(str(v))} chars>")
+                    for k, v in (c.get("input") or {}).items()
+                }
+                s._md(f"**{c.get('name')}** `{json.dumps(inp)[:600]}`")
+        c = self.write()
+        if new:
+            s._md(f"## turn {c['turns']}: spent ${c['usd']:.2f} of ${s.budget:.2f}")
+            s._jsonl(
+                kind="turn",
+                turn=c["turns"],
+                spent=c["usd"],
+                tokens=rec["usage"],
+                model=rec["model"],
+            )
 
     def close(self):
         self.out.close()
@@ -548,18 +531,9 @@ def agent_record(s, env):
     init = next((r.get("init") for r in recs if r.get("init")), None) or {}
     inv, c = s.state.get("invocations") or [], s.cost()
     lim = [i.get("rate_limits") for i in inv if i.get("rate_limits")]
-    try:
-        version = subprocess.run(
-            [shutil.which("claude") or "claude", "--version"],
-            capture_output=True,
-            text=True,
-            timeout=30,
-        ).stdout.strip()
-    except OSError:
-        version = None
     return dict(
         kind="claude_code",
-        cli_version=init.get("claude_code_version") or version,
+        cli_version=init.get("claude_code_version") or claude_code.cli_version(),
         model=s.state.get("model"),
         model_resolved=init.get("model"),
         effort=s.effort,
@@ -686,6 +660,7 @@ def main(argv=None):
             EVO_PRACTICE=s.cmd,
             **{k: v for k, v in os.environ.items() if k.startswith("FAKE_")},
         )
+    claude_code.check_version(log)
     run_session(s, s.state["model"], s.effort, env=env, log=log)
     print(
         json.dumps(

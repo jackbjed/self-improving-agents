@@ -16,6 +16,7 @@ import pytest
 
 from evo import config, sandbox
 from evo.config import ROOT
+from evo.program_check import check_program
 from evo.sim2sim import api, practice_run
 from evo.sim2sim.boxed import host, wire
 from evo.sim2sim.boxed.frame import Frame
@@ -162,13 +163,13 @@ def run(code, task="t"):
 
 def test_the_check_refuses_the_exploits_and_passes_honest_programs():
     for code in (STEAL_STATE, READ_FILE, WRITE_FILE):
-        assert api.check_program(code)
+        assert check_program(code)
     for code in (
         HONEST,
         "class K:\n    def __init__(self):\n        self._x = 1\n    def f(self):\n        return "
         "self._x\ndef run(robot, task):\n    K().f()\n",
     ):
-        assert api.check_program(code) == []
+        assert check_program(code) == []
 
 
 def test_hidden_state_is_out_of_reach():
@@ -216,7 +217,8 @@ def run(robot, task):
     # then holds that alone)
     seen = eval(out.split("repository: ")[1].splitlines()[0])
     assert set(seen) <= {".venv", ".uv", "envs"}, out
-    assert "interfaces: lo" in out or "interfaces: \n" in out + "\n", out
+    # (the network: the loopback interface alone; no name at all would mean the probe saw nothing)
+    assert out.split("interfaces:")[1].splitlines()[0].split() == ["lo"], out
 
 
 def test_an_honest_program_runs():

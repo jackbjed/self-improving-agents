@@ -43,6 +43,7 @@ import shutil
 import time
 from pathlib import Path
 
+from evo import claude_code
 from evo.config import EXPERIMENTS
 from evo.sim2sim import agent, practice, prompts, provenance, scenes, settings, target
 from evo.sim2sim.session import Session
@@ -195,17 +196,9 @@ def empty_look(R):
     return "look_empty"
 
 
-def init(R, cfg, fake=None, step=None, empty_view=False, program_from=None, init_from=None):
-    """The zero-shot program (condition A) and the shared practice world, then the snapshot. step:
-    "A" = only the zero-shot program; "world" = only the world's construction; None = both, then the
-    snapshot. empty_view: the world's builder sees the cell with nothing on the table (its text says
-    so). program_from: another root whose zero-shot program is taken over (with its cost) instead of
-    writing a new one. init_from: another root whose whole initialization (program and world, with
-    their costs) is taken over. fake: dict(program=FILE, world=FILE, notes=TEXT) in place of the two
-    paid sessions (tests)."""
-    R = Path(R)
-    init_dir = R / "init"
-    init_dir.mkdir(exist_ok=True)
+def take_over(init_dir, program_from, init_from):
+    """Another root's zero-shot program (program_from) or whole initialization (init_from), with
+    their costs, where this root has no program yet."""
     taken = dict(
         program=("program.py", "A_usage.json"),
         init=(
@@ -228,131 +221,157 @@ def init(R, cfg, fake=None, step=None, empty_view=False, program_from=None, init
                             indent=1,
                         )
                     )
-    # 1. the zero-shot program, without any execution (condition A)
-    if not (init_dir / "program.py").exists() and step in (None, "A"):
-        root = agent.workspace("A")
-        ws = root / "workspace"
-        give_shared(R, ws, "A")
-        rec = init_dir / "A_session"
-        rec.mkdir(exist_ok=True)
-        system = prompts.system_text("A", cfg)
-        (rec / "prompt.md").write_text(
-            "# system\n\n" + system + "\n\n# message\n\n" + prompts.FIRST["A"] + "\n"
+
+
+def zero_shot_program(R, cfg, init_dir, fake):
+    """1. The zero-shot program, written without any execution (condition A) -> init/program.py."""
+    root = agent.workspace("A")
+    ws = root / "workspace"
+    give_shared(R, ws, "A")
+    rec = init_dir / "A_session"
+    rec.mkdir(exist_ok=True)
+    system = prompts.system_text("A", cfg)
+    (rec / "prompt.md").write_text(
+        "# system\n\n" + system + "\n\n# message\n\n" + prompts.FIRST["A"] + "\n"
+    )
+    if fake:
+        shutil.copy(fake["program"], ws / "program.py")
+        use = dict(usd=0.0, turns=0, tokens={}, wall_s=0.0, fake=True)
+    else:
+        use = agent.run_agent(
+            rec,
+            root,
+            system,
+            prompts.FIRST["A"],
+            cfg,
+            cfg["budget_usd"]["A"],
+            cfg["max_hours"]["A"],
+            tool=False,
+            finished=lambda: (ws / "program.py").is_file(),
+            again=prompts.CONTINUE_A,
         )
-        if fake:
-            shutil.copy(fake["program"], ws / "program.py")
-            use = dict(usd=0.0, turns=0, tokens={}, wall_s=0.0, fake=True)
-        else:
-            use = agent.run_agent(
-                rec,
-                root,
-                system,
-                prompts.FIRST["A"],
-                cfg,
-                cfg["budget_usd"]["A"],
-                cfg["max_hours"]["A"],
-                tool=False,
-                finished=lambda: (ws / "program.py").is_file(),
-                again=prompts.CONTINUE_A,
-            )
-        aud = agent.audit_paths(rec, ws) if not fake else None
-        (init_dir / "A_usage.json").write_text(
-            json.dumps(
-                dict(
-                    use, workspace=str(ws), audit=aud, wrote_program=(ws / "program.py").is_file()
+    aud = agent.audit_paths(rec, ws) if not fake else None
+    (init_dir / "A_usage.json").write_text(
+        json.dumps(
+            dict(use, workspace=str(ws), audit=aud, wrote_program=(ws / "program.py").is_file()),
+            indent=1,
+        )
+    )
+    if not (ws / "program.py").is_file():
+        raise SystemExit("the zero-shot program was not written")
+    shutil.copy(ws / "program.py", init_dir / "program.py")
+    (init_dir / "program.py").chmod(0o444)
+    log(f"zero-shot program: ${use['usd']}, {use['wall_s']} s")
+
+
+def practice_world(R, cfg, init_dir, fake, empty_view):
+    """2. The shared practice world, built from the look (no target feedback, no skill) ->
+    init/world.py and its construction notes."""
+    root = agent.workspace("build")
+    ws = root / "workspace"
+    give_shared(R, ws, "build", look=empty_look(R) if empty_view else "look")
+    rec = init_dir / "build_session"
+    s = Session.create(rec, "build", R, root, cfg)
+    system = prompts.system_text("build", cfg, empty_view=empty_view)
+    (rec / "prompt.md").write_text(
+        "# system\n\n" + system + "\n\n# message\n\n" + prompts.FIRST["build"] + "\n"
+    )
+    if fake:
+        s.add_world(
+            Path(fake["world"]).read_text(),
+            "a stand-in world (test)",
+            "construction",
+            source="test",
+        )
+        (ws / "notes.md").write_text(fake.get("notes", "stand-in notes\n"))
+        use = dict(usd=0.0, turns=0, tokens={}, wall_s=0.0, fake=True)
+        s._t_finish(argparse.Namespace(version=None))
+    else:
+        use = agent.run_agent(
+            rec,
+            root,
+            system,
+            prompts.FIRST["build"],
+            cfg,
+            cfg["budget_usd"]["build"],
+            cfg["max_hours"]["build"],
+            finished=lambda: Session(rec).st["finished"],
+        )
+    s = Session(rec)
+    if not s.st["worlds"]:
+        raise SystemExit("the practice world was not built")
+    shutil.copy(rec / "worlds" / f"w{s.st['worlds'][-1]['k']}.py", init_dir / "world.py")
+    shutil.copy(ws / "notes.md", init_dir / "construction_notes.md")
+    (init_dir / "build_usage.json").write_text(
+        json.dumps(
+            dict(
+                use,
+                workspace=str(ws),
+                empty_view=empty_view,
+                validation_jobs=s.st["validation_jobs"],
+                world_versions=len(s.st["worlds"]),
+                audit=agent.audit_paths(rec, ws) if not fake else None,
+            ),
+            indent=1,
+        )
+    )
+    log(
+        f"practice world: ${use['usd']}, {use['wall_s']} s, {s.st['validation_jobs']} "
+        "validation jobs"
+    )
+
+
+def snapshot(init_dir):
+    """3. The immutable snapshot of the program, the world and its notes -> init/snapshot/,
+    snapshot.json."""
+    S = init_dir / "snapshot"
+    S.mkdir()
+    names = ("program.py", "world.py", "construction_notes.md")
+    for n in names:
+        shutil.copy(init_dir / n, S / n)
+        (S / n).chmod(0o444)
+    S.chmod(0o555)
+    (init_dir / "snapshot.json").write_text(
+        json.dumps(
+            dict(
+                made=time.strftime("%Y-%m-%d %H:%M:%S"),
+                files={n: target.sha(S / n) for n in names},
+                cost=dict(
+                    A=json.loads((init_dir / "A_usage.json").read_text()).get("usd"),
+                    build=json.loads((init_dir / "build_usage.json").read_text()).get("usd"),
                 ),
-                indent=1,
-            )
+            ),
+            indent=1,
         )
-        if not (ws / "program.py").is_file():
-            raise SystemExit("the zero-shot program was not written")
-        shutil.copy(ws / "program.py", init_dir / "program.py")
-        (init_dir / "program.py").chmod(0o444)
-        log(f"zero-shot program: ${use['usd']}, {use['wall_s']} s")
+    )
+
+
+def init(R, cfg, fake=None, step=None, empty_view=False, program_from=None, init_from=None):
+    """The zero-shot program (condition A) and the shared practice world, then the snapshot. step:
+    "A" = only the zero-shot program; "world" = only the world's construction; None = both, then the
+    snapshot. empty_view: the world's builder sees the cell with nothing on the table (its text says
+    so). program_from: another root whose zero-shot program is taken over (with its cost) instead of
+    writing a new one. init_from: another root whose whole initialization (program and world, with
+    their costs) is taken over. fake: dict(program=FILE, world=FILE, notes=TEXT) in place of the two
+    paid sessions (tests)."""
+    R = Path(R)
+    init_dir = R / "init"
+    init_dir.mkdir(exist_ok=True)
+    take_over(init_dir, program_from, init_from)
+    if not (init_dir / "program.py").exists() and step in (None, "A"):
+        zero_shot_program(R, cfg, init_dir, fake)
     if step == "A":
         return dict(step="A", program=str(init_dir / "program.py"))
-    if not (
-        init_dir / "world.py"
-    ).exists():  # 2. the shared practice world (no target feedback, no skill)
-        root = agent.workspace("build")
-        ws = root / "workspace"
-        give_shared(R, ws, "build", look=empty_look(R) if empty_view else "look")
-        rec = init_dir / "build_session"
-        s = Session.create(rec, "build", R, root, cfg)
-        system = prompts.system_text("build", cfg, empty_view=empty_view)
-        (rec / "prompt.md").write_text(
-            "# system\n\n" + system + "\n\n# message\n\n" + prompts.FIRST["build"] + "\n"
-        )
-        if fake:
-            s.add_world(
-                Path(fake["world"]).read_text(),
-                "a stand-in world (test)",
-                "construction",
-                source="test",
-            )
-            (ws / "notes.md").write_text(fake.get("notes", "stand-in notes\n"))
-            use = dict(usd=0.0, turns=0, tokens={}, wall_s=0.0, fake=True)
-            s._t_finish(argparse.Namespace(version=None))
-        else:
-            use = agent.run_agent(
-                rec,
-                root,
-                system,
-                prompts.FIRST["build"],
-                cfg,
-                cfg["budget_usd"]["build"],
-                cfg["max_hours"]["build"],
-                finished=lambda: Session(rec).st["finished"],
-            )
-        s = Session(rec)
-        if not s.st["worlds"]:
-            raise SystemExit("the practice world was not built")
-        shutil.copy(rec / "worlds" / f"w{s.st['worlds'][-1]['k']}.py", init_dir / "world.py")
-        shutil.copy(ws / "notes.md", init_dir / "construction_notes.md")
-        (init_dir / "build_usage.json").write_text(
-            json.dumps(
-                dict(
-                    use,
-                    workspace=str(ws),
-                    empty_view=empty_view,
-                    validation_jobs=s.st["validation_jobs"],
-                    world_versions=len(s.st["worlds"]),
-                    audit=agent.audit_paths(rec, ws) if not fake else None,
-                ),
-                indent=1,
-            )
-        )
-        log(
-            f"practice world: ${use['usd']}, {use['wall_s']} s, {s.st['validation_jobs']} "
-            "validation jobs"
-        )
+    if not (init_dir / "world.py").exists():
+        practice_world(R, cfg, init_dir, fake, empty_view)
     if step == "world" and not (init_dir / "program.py").exists():
         return dict(
             step="world",
             world=str(init_dir / "world.py"),
             snapshot="not yet: the zero-shot program is not written",
         )
-    if not (init_dir / "snapshot.json").exists():  # 3. the immutable snapshot
-        S = init_dir / "snapshot"
-        S.mkdir()
-        names = ("program.py", "world.py", "construction_notes.md")
-        for n in names:
-            shutil.copy(init_dir / n, S / n)
-            (S / n).chmod(0o444)
-        S.chmod(0o555)
-        (init_dir / "snapshot.json").write_text(
-            json.dumps(
-                dict(
-                    made=time.strftime("%Y-%m-%d %H:%M:%S"),
-                    files={n: target.sha(S / n) for n in names},
-                    cost=dict(
-                        A=json.loads((init_dir / "A_usage.json").read_text()).get("usd"),
-                        build=json.loads((init_dir / "build_usage.json").read_text()).get("usd"),
-                    ),
-                ),
-                indent=1,
-            )
-        )
+    if not (init_dir / "snapshot.json").exists():
+        snapshot(init_dir)
     return json.loads((init_dir / "snapshot.json").read_text())
 
 
@@ -721,6 +740,8 @@ def main():
     a = ap.parse_args()
     R = Path(a.root).resolve()
     cfg = root_settings(R, a.config)
+    if a.cmd in ("init", "run"):
+        claude_code.check_version(log)
     if a.cmd == "prepare":
         print(prepare(R, cfg, a.config, draw=a.draw))
     elif a.cmd == "init":

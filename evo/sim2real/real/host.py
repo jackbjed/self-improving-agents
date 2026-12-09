@@ -80,7 +80,8 @@ class State:
         return json.loads(json.dumps(self._s.get("simulator") or dict(ok=False)))
 
 
-def main():
+def arguments():
+    """The options run.py passes on (those of `run.py program`)."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--program", required=True)
     ap.add_argument("--sock", required=True)
@@ -143,8 +144,8 @@ def main():
     ap.add_argument(
         "--world",
         help="a rehearsal in a session's world (run.py --backend sim --world): the program gets "
-        "the robot "
-        "the world's robot() returns, and the world's success() judges the simulation's end state",
+        "the robot the world's robot() returns, and the world's success() judges the simulation's "
+        "end state",
     )
     ap.add_argument(
         "--world-seed",
@@ -152,7 +153,11 @@ def main():
         default=0,
         help="the scene's seed (the world's random numbers are its)",
     )
-    a = ap.parse_args()
+    return ap.parse_args()
+
+
+def main():
+    a = arguments()
     os.environ.setdefault("MUJOCO_GL", "osmesa")
     os.environ.setdefault("PYOPENGL_PLATFORM", os.environ["MUJOCO_GL"])
     out = Path(a.out)
@@ -160,6 +165,7 @@ def main():
     w0 = time.time()
     import numpy as np
 
+    from evo.program_check import check_program
     from evo.sim2real.real import robot as real
     from evo.sim2real.real import twin
     from evo.sim2real.real.client import Link, Segmenter, SocketCams
@@ -189,7 +195,7 @@ def main():
     text = link.call("task")[0]["task"]["instruction"]
     seg = Segmenter(link)
     code = Path(a.program).read_text()
-    bad = practice.check_program(code)
+    bad = check_program(code)
     error = None
     w_setup = time.time() - w0
     with open(out / "output.txt", "w", buffering=1) as log:

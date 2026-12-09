@@ -202,7 +202,7 @@ def sweep_text(a, T):
 
 # -------------------------------------------------------------------------------------- one episode
 def run_program(a):
-    from evo.sim2real.sim.practice import check_program
+    from evo.program_check import check_program
 
     program = Path(a.program).resolve()
     if not program.is_file():

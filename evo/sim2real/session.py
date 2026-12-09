@@ -37,6 +37,7 @@ from pathlib import Path
 import numpy as np
 
 from evo import claude_code, config
+from evo.program_check import check_program
 
 from .sim import practice, scenes
 from .sim.api import depth_report
@@ -463,7 +464,7 @@ class Session:
         return k
 
     def write_program(self, code, note="", base=None):
-        bad = practice.check_program(code)
+        bad = check_program(code)
         if bad:
             return [
                 "NOT saved, the program is not allowed:\n  "

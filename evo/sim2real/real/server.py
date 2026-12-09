@@ -153,9 +153,8 @@ class SimBackend:
             float(e.get("force_abort_n") or c["force_abort"]),
         )
         # (spec sim.force_abort_n: a rehearsal's own force abort in place of rig.json's 35 N, to see
-        # the rest of an
-        #  episode that the rig's would end: run.py program --sim-force-abort. Not the rig's
-        #  behaviour.)
+        # the rest of an episode that the rig's would end: run.py program --sim-force-abort. Not the
+        # rig's behaviour.)
         self.dt = float(C.m.opt.timestep)
         self.g_target, self.g_speed, self.t_grip = (
             float(A.g_cmd),
@@ -163,10 +162,9 @@ class SimBackend:
             -1.0,
         )
         # (the gripper's force: the simulation's servo closes with up to 70 N, the rig's grasp with
-        # rig.json's 30 N. On
-        #  a tapered or supported object the simulation's squeeze alone pushes the hand away with
-        #  more than the arm server's force abort (35 N), which ends an episode here and would not
-        #  on the rig: spec sim.grip_force_n)
+        # rig.json's 30 N. On a tapered or supported object the simulation's squeeze alone pushes
+        # the hand away with more than the arm server's force abort (35 N), which ends an episode
+        # here and would not on the rig: spec sim.grip_force_n)
         if e.get("grip_force_n"):
             C.m.actuator_forcerange[A.grip] = [-float(e["grip_force_n"]), float(e["grip_force_n"])]
         self.grip_force_n = float(C.m.actuator_forcerange[A.grip][1])
@@ -190,9 +188,8 @@ class SimBackend:
             ),
         )
         # (a world's own task: the scene is the world's, built by world_tool.py in the sandbox; its
-        # text is the task; its
-        #  check runs in the sandbox too, on the state this server gives at the end: no world code
-        #  runs in this process)
+        # text is the task; its check runs in the sandbox too, on the state this server gives at the
+        # end: no world code runs in this process)
         self.task = dict(
             kind=e.get("kind") or self.ep.task.name, instruction=e.get("text") or self.ep.text
         )

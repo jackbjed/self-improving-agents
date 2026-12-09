@@ -28,17 +28,14 @@ def workspace(tag):
 OUT_TOKENS_PER_CHAR = 0.53
 
 
-def out_usd(extra, model):
+def out_usd(use, model):
     """The OUTPUT tokens of an invocation so far, in $. The stream's per-message usage does not have
     them (it is the count at the message's start: 8 or 16), and they were a quarter to a half of a
     session's cost. Estimated from what the stream does give: the CLI's running thinking-token
     events, plus OUT_TOKENS_PER_CHAR tokens per character of the visible text and tool inputs. The
     CLI's own totals replace it as soon as an invocation ends."""
-    return (
-        (extra["thinking"] + OUT_TOKENS_PER_CHAR * extra["chars"])
-        * claude_code.price(model)["output"]
-        / 1e6
-    )
+    tokens_out = use["thinking"] + OUT_TOKENS_PER_CHAR * use["chars"]
+    return tokens_out * claude_code.price(model)["output"] / 1e6
 
 
 def tool_env(record):
@@ -56,13 +53,83 @@ def tool_env(record):
     return env
 
 
+def mcp_config(root, record, tool):
+    """Writes the CLI's MCP configuration -> its file: the session's command as the only server
+    there is (`tool`), or no server at all."""
+    # (xsim: the name the experiments' agents saw)
+    server = dict(
+        command=sys.executable, args=["-I", "-m", "evo.sim2sim.mcp_server"], env=tool_env(record)
+    )
+    f = Path(root) / "mcp.json"
+    f.write_text(json.dumps(dict(mcpServers=dict(xsim=server) if tool else {})))
+    return f
+
+
+def events(p, out):
+    """The events of an invocation's stream as they arrive, each line written to `out` first (a
+    line that is not JSON is kept there and passed over)."""
+    for line in p.stdout:
+        out.write(line)
+        out.flush()
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        yield d
+
+
+def note_event(d, session, use):
+    """What one event of the stream says of the session (its id, model, CLI version) and of the
+    invocation's use so far (the messages' usage, thinking tokens, characters written, the CLI's
+    own total once it gives one)."""
+    kind, sub = d.get("type"), d.get("subtype")
+    if kind == "system" and sub == "init":
+        session.update(
+            id=d.get("session_id") or session["id"],
+            model=d.get("model") or session["model"],
+            version=d.get("claude_code_version") or session["version"],
+        )
+    m = d.get("message") if kind == "assistant" else None
+    if m and m.get("usage"):
+        use["msgs"][m.get("id")] = dict(usage=m["usage"], model=m.get("model"))
+    if kind == "system" and sub == "thinking_tokens":
+        use["thinking"] += int(d.get("estimated_tokens_delta") or 0)
+    for b in (m or {}).get("content") or []:
+        if isinstance(b, dict) and b.get("type") == "text":
+            use["chars"] += len(b.get("text") or "")
+        elif isinstance(b, dict) and b.get("type") == "tool_use":
+            use["chars"] += len(json.dumps(b.get("input")))
+    if kind == "result" and d.get("total_cost_usd") is not None:
+        use["cli_total"] = float(d["total_cost_usd"])
+
+
+def invocation_usd(use, model):
+    """An invocation's cost so far in $: the CLI's own total once it gave one, else the estimate
+    from its stream (the messages' usage at API prices, and out_usd)."""
+    est = sum(claude_code.usd(x["usage"], x["model"]) for x in use["msgs"].values())
+    est += out_usd(use, model)
+    return est if use["cli_total"] is None else use["cli_total"]
+
+
+def tokens(msgs):
+    """The tokens of a session's messages, by kind."""
+    tok = dict(input=0, cache_read=0, cache_write=0, output=0)
+    for v in msgs.values():
+        u = v["usage"]
+        tok["input"] += int(u.get("input_tokens") or 0)
+        tok["cache_read"] += int(u.get("cache_read_input_tokens") or 0)
+        tok["cache_write"] += int(u.get("cache_creation_input_tokens") or 0)
+        tok["output"] += int(u.get("output_tokens") or 0)
+    return tok
+
+
 def run_agent(
     record, root, system, prompt, cfg, cap_usd, hours, tool=True, finished=lambda: False, again=None
 ):
     """The isolated Claude Code session(s) of one development stage. record: where cost.json and
-    claude/ are kept. -> dict(usd, turns, tokens, wall_s, invocations, model). Stops at the cap, the
-    wall-clock limit, or when the agent ends its turn with the stage finished (it is asked to go on,
-    cfg['nudges'] times, if it ends without)."""
+    claude/ are kept. -> dict(usd, turns, tokens, wall_s, invocations, model, cli_version). Stops
+    at the cap, the wall-clock limit, or when the agent ends its turn with the stage finished (it
+    is asked to go on, cfg['nudges'] times, if it ends without)."""
     record, root = Path(record), Path(root)
     ws = root / "workspace"
     claude_code.check_workspace(ws)
@@ -70,87 +137,50 @@ def run_agent(
         (root / n).mkdir(parents=True, exist_ok=True)
     (record / "claude").mkdir(exist_ok=True)
     cli, credential = claude_code.claude_cli()
-    env = dict(
-        PATH=os.environ.get("PATH", "/usr/bin:/bin"),
-        LANG=os.environ.get("LANG", "C.UTF-8"),
-        HOME=str(root / "home"),
-        CLAUDE_CONFIG_DIR=str(root / "config"),
-        TERM="dumb",
-        DISABLE_AUTOUPDATER="1",
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
+    env = claude_code.environment(
+        root / "home",
+        root / "config",
+        **credential,
         XSIM_SESSION=str(record),
         BASH_DEFAULT_TIMEOUT_MS="3600000",
         BASH_MAX_TIMEOUT_MS="3600000",
+        MCP_TOOL_TIMEOUT="3600000",
+        MCP_TIMEOUT="60000",
     )
-    env.update(credential)
     # No shell for any agent. The session's command is an MCP tool (mcp_server.py), the only server
     # there is. (`tool`: the session has it.) --restricted confines the file tools to the workspace;
     # --safe-mode would switch MCP off, so it is used only where there is no tool (A).
-    tools = "Read,Edit,Write,Glob,Grep"
-    # (xsim: the name the experiments' agents saw)
-    allowed = ["Read", "Edit", "Write", "Glob", "Grep"] + (["mcp__xsim__run"] if tool else [])
-    mcp = root / "mcp.json"
-    mcp.write_text(
-        json.dumps(
-            dict(
-                mcpServers=dict(
-                    xsim=dict(
-                        command=sys.executable,
-                        args=["-I", "-m", "evo.sim2sim.mcp_server"],
-                        env=tool_env(record),
-                    )
-                )
-            )
-            if tool
-            else dict(mcpServers={})
-        )
-    )
-    env.update(MCP_TOOL_TIMEOUT="3600000", MCP_TIMEOUT="60000")
-    t0, tot, k, resume, msgs_all, model = time.time(), 0.0, 0, None, {}, None
-    cost = dict(usd=0.0, turns=0, tokens={}, t0=t0, t=t0)
+    tools = ",".join(claude_code.FILE_TOOLS)
+    allowed = [*claude_code.FILE_TOOLS] + (["mcp__xsim__run"] if tool else [])
+    mcp = mcp_config(root, record, tool)
+    t0, tot, k, msgs_all = time.time(), 0.0, 0, {}
+    session = dict(id=None, model=None, version=None)
     text = prompt
     while True:
         left = cap_usd - tot
         wall_left = hours * 3600 - (time.time() - t0)
         if left <= 0.01 or wall_left <= 5:
             break
-        cmd = (
-            [cli, "-p", text, "--output-format", "stream-json", "--verbose", "--restricted"]
-            + ([] if tool else ["--safe-mode"])
-            + [
-                "--setting-sources",
-                "",
-                "--tools",
-                tools,
-                "--allowedTools",
-                *allowed,
-                "--permission-mode",
-                "dontAsk",
-                "--permission-prompts",
-                "none",
-                "--mcp-config",
-                str(mcp),
-                "--strict-mcp-config",
-                "--disable-slash-commands",
-                "--max-budget-usd",
-                f"{left:.2f}",
-                "--append-system-prompt",
-                system,
-                "--model",
-                cfg["model"],
-                "--effort",
-                cfg["effort"],
-            ]
-            + (["--resume", resume] if resume else [])
+        cmd = claude_code.command(
+            cli,
+            text,
+            system,
+            model=cfg["model"],
+            effort=cfg["effort"],
+            budget_usd=left,
+            allowed=allowed,
+            safe_mode=not tool,
+            mcp_config=mcp,
+            resume=session["id"],
         )
-        msgs, cli_total, extra = {}, None, dict(thinking=0, chars=0)
+        use = dict(msgs={}, thinking=0, chars=0, cli_total=None)
         inv = dict(
             invocation=k,
             started=time.strftime("%Y-%m-%d %H:%M:%S"),
             t_start=round(time.time(), 1),
             prompt=text,
             system_prompt_appended=system,
-            resumed_session=resume,
+            resumed_session=session["id"],
             model=cfg["model"],
             effort=cfg["effort"],
             tools=tools,
@@ -180,38 +210,16 @@ def run_agent(
                 text=True,
             )
             try:
-                for line in p.stdout:
-                    out.write(line)
-                    out.flush()
-                    try:
-                        d = json.loads(line)
-                    except ValueError:
-                        continue
-                    if d.get("type") == "system" and d.get("subtype") == "init":
-                        resume, model = d.get("session_id") or resume, d.get("model") or model
-                    m = d.get("message") if d.get("type") == "assistant" else None
-                    if m and m.get("usage"):
-                        msgs[m.get("id")] = dict(usage=m["usage"], model=m.get("model"))
-                    if d.get("type") == "system" and d.get("subtype") == "thinking_tokens":
-                        extra["thinking"] += int(d.get("estimated_tokens_delta") or 0)
-                    for b in (m or {}).get("content") or []:
-                        if isinstance(b, dict) and b.get("type") == "text":
-                            extra["chars"] += len(b.get("text") or "")
-                        elif isinstance(b, dict) and b.get("type") == "tool_use":
-                            extra["chars"] += len(json.dumps(b.get("input")))
-                    if d.get("type") == "result" and d.get("total_cost_usd") is not None:
-                        cli_total = float(d["total_cost_usd"])
-                    est = sum(
-                        claude_code.usd(x["usage"], x["model"]) for x in msgs.values()
-                    ) + out_usd(extra, model)
+                for d in events(p, out):
+                    note_event(d, session, use)
                     cost = dict(
-                        usd=round(tot + (cli_total if cli_total is not None else est), 5),
-                        turns=len(msgs_all) + len(msgs),
+                        usd=round(tot + invocation_usd(use, session["model"]), 5),
+                        turns=len(msgs_all) + len(use["msgs"]),
                         t0=t0,
                         t=round(time.time(), 1),
-                        estimated=cli_total is None,
+                        estimated=use["cli_total"] is None,
                         invocation=k,
-                        model=model,
+                        model=session["model"],
                     )
                     tmp = record / "cost.tmp"
                     tmp.write_text(json.dumps(cost))
@@ -223,11 +231,9 @@ def run_agent(
             except Exception:
                 p.kill()
                 p.wait()
-        est = sum(claude_code.usd(x["usage"], x["model"]) for x in msgs.values()) + out_usd(
-            extra, model
-        )
-        tot += cli_total if cli_total is not None else est
-        msgs_all.update({f"{k}:{i}": v for i, v in msgs.items()})
+        spent = invocation_usd(use, session["model"])
+        tot += spent
+        msgs_all.update({f"{k}:{i}": v for i, v in use["msgs"].items()})
         why = (
             "the budget was reached"
             if tot >= cap_usd - 0.01
@@ -240,10 +246,10 @@ def run_agent(
             t_end=round(time.time(), 1),
             returncode=p.returncode,
             stopped_because=why,
-            usd_this_invocation=round(cli_total if cli_total is not None else est, 5),
+            usd_this_invocation=round(spent, 5),
             usd_total=round(tot, 5),
-            session_id=resume,
-            assistant_messages=len(msgs),
+            session_id=session["id"],
+            assistant_messages=len(use["msgs"]),
         )
         (record / "claude" / f"invocation_{k}.json").write_text(json.dumps(inv, indent=1))
         try:
@@ -256,25 +262,76 @@ def run_agent(
             break
         # (the same session is asked to go on: counted in `invocations`)
         text = again or prompts.CONTINUE
-    tok = dict(input=0, cache_read=0, cache_write=0, output=0)
-    for v in msgs_all.values():
-        u = v["usage"]
-        tok["input"] += int(u.get("input_tokens") or 0)
-        tok["cache_read"] += int(u.get("cache_read_input_tokens") or 0)
-        tok["cache_write"] += int(u.get("cache_creation_input_tokens") or 0)
-        tok["output"] += int(u.get("output_tokens") or 0)
     res = dict(
         usd=round(tot, 5),
         turns=len(msgs_all),
-        tokens=tok,
+        tokens=tokens(msgs_all),
         wall_s=round(time.time() - t0, 1),
         invocations=k,
-        model=model,
-        pricing=claude_code.price(model),
+        model=session["model"],
+        cli_version=session["version"],
+        pricing=claude_code.price(session["model"]),
         cost_basis="API-equivalent (the CLI's own total where it gave one)",
     )
     (record / "cost.json").write_text(json.dumps(dict(res, t0=t0, t=round(time.time(), 1))))
     return res
+
+
+def block_md(c, who):
+    """One block of a message's content as lines of the transcript (who: the message's side)."""
+    kind = c.get("type")
+    if kind == "thinking":
+        th = c.get("thinking") or "*(not exposed by the CLI: an empty block with a signature)*"
+        return ["**Assistant (thinking):** " + th, ""]
+    if kind == "text":
+        return [who + str(c.get("text")), ""]
+    if kind == "tool_use":
+        call = json.dumps(c.get("input"), indent=1)
+        return [f"**Tool call** `{c.get('name')}`:", "", "````json", call, "````", ""]
+    if kind == "tool_result":
+        r = c.get("content")
+        parts = (
+            [r]
+            if isinstance(r, str)
+            else [
+                (
+                    x.get("text")
+                    if x.get("type") == "text"
+                    else f"[{x.get('type')}: in the stream file]"
+                )
+                if isinstance(x, dict)
+                else str(x)
+                for x in (r or [])
+            ]
+        )
+        head = "**Tool result**" + (" (error)" if c.get("is_error") else "") + ":"
+        return [head, "", "````", "\n".join(str(x) for x in parts), "````", ""]
+    return []
+
+
+def event_md(d):
+    """One event of the CLI's stream as lines of the transcript (none for an event it leaves
+    out)."""
+    t, m = d.get("type"), d.get("message")
+    who = "**Assistant:** " if t == "assistant" else "**User:** "
+    if t == "system" and d.get("subtype") == "init":
+        return [
+            f"*CLI start: model {d.get('model')}, tools {d.get('tools')}, MCP "
+            f"{[s.get('name') for s in d.get('mcp_servers') or []]}, session "
+            f"{d.get('session_id')}*",
+            "",
+        ]
+    if t == "result":
+        return [
+            f"*CLI result: {d.get('subtype')}, turns {d.get('num_turns')}, cost "
+            f"${d.get('total_cost_usd')}, stop {d.get('stop_reason')}*",
+            "",
+        ]
+    if isinstance(m, dict) and isinstance(m.get("content"), list):
+        return [x for c in m["content"] if isinstance(c, dict) for x in block_md(c, who)]
+    if isinstance(m, dict) and isinstance(m.get("content"), str):
+        return [who + m["content"], ""]
+    return []
 
 
 def transcript(record):
@@ -319,79 +376,7 @@ def transcript(record):
                 d = json.loads(line)
             except ValueError:
                 continue
-            t, m = d.get("type"), d.get("message")
-            if t == "system" and d.get("subtype") == "init":
-                out += [
-                    f"*CLI start: model {d.get('model')}, tools {d.get('tools')}, MCP "
-                    f"{[s.get('name') for s in d.get('mcp_servers') or []]}, session "
-                    f"{d.get('session_id')}*",
-                    "",
-                ]
-            elif t == "result":
-                out += [
-                    f"*CLI result: {d.get('subtype')}, turns {d.get('num_turns')}, cost "
-                    f"${d.get('total_cost_usd')}, stop {d.get('stop_reason')}*",
-                    "",
-                ]
-            elif isinstance(m, dict) and isinstance(m.get("content"), list):
-                for c in m["content"]:
-                    if not isinstance(c, dict):
-                        continue
-                    if c.get("type") == "thinking":
-                        th = c.get("thinking") or ""
-                        out += [
-                            "**Assistant (thinking):** "
-                            + (
-                                th
-                                if th
-                                else "*(not exposed by the CLI: an empty block with a signature)*"
-                            ),
-                            "",
-                        ]
-                    elif c.get("type") == "text":
-                        out += [
-                            ("**Assistant:** " if t == "assistant" else "**User:** ")
-                            + str(c.get("text")),
-                            "",
-                        ]
-                    elif c.get("type") == "tool_use":
-                        out += [
-                            f"**Tool call** `{c.get('name')}`:",
-                            "",
-                            "````json",
-                            json.dumps(c.get("input"), indent=1),
-                            "````",
-                            "",
-                        ]
-                    elif c.get("type") == "tool_result":
-                        r = c.get("content")
-                        parts = (
-                            [r]
-                            if isinstance(r, str)
-                            else [
-                                (
-                                    x.get("text")
-                                    if x.get("type") == "text"
-                                    else f"[{x.get('type')}: in the stream file]"
-                                )
-                                if isinstance(x, dict)
-                                else str(x)
-                                for x in (r or [])
-                            ]
-                        )
-                        out += [
-                            "**Tool result**" + (" (error)" if c.get("is_error") else "") + ":",
-                            "",
-                            "````",
-                            "\n".join(str(x) for x in parts),
-                            "````",
-                            "",
-                        ]
-            elif isinstance(m, dict) and isinstance(m.get("content"), str):
-                out += [
-                    ("**Assistant:** " if t == "assistant" else "**User:** ") + m["content"],
-                    "",
-                ]
+            out += event_md(d)
     (C / "transcript.md").write_text("\n".join(out))
     return C / "transcript.md"
 
@@ -429,11 +414,8 @@ def archive(record, root):
     return dict(transcript=str(record / "claude" / "transcript.md"), workspace=str(wf))
 
 
-def audit_paths(record, ws):
-    """Did the agent's tools touch anything outside its workspace? -> the paths outside it that its
-    tool calls named (from the CLI's own stream: every Read / Edit / Write / Glob / Grep call and
-    every shell command)."""
-    ws, bad, calls = str(Path(ws).resolve()), [], 0
+def tool_calls(record):
+    """Every tool call of a session's agent, from the CLI's own streams."""
     for f in sorted((Path(record) / "claude").glob("claude_*.jsonl")):
         for line in f.read_text(errors="replace").splitlines():
             try:
@@ -443,25 +425,41 @@ def audit_paths(record, ws):
             m = d.get("message") if d.get("type") == "assistant" else None
             for c in (m or {}).get("content") or []:
                 if isinstance(c, dict) and c.get("type") == "tool_use":
-                    calls += 1
-                    i = c.get("input") or {}
-                    for k in ("file_path", "path", "notebook_path"):
-                        v = i.get(k)
-                        if isinstance(v, str) and v:
-                            q = (
-                                str((Path(ws) / v).resolve())
-                                if not v.startswith("/")
-                                else str(Path(v).resolve())
-                            )
-                            if not (q == ws or q.startswith(ws + "/")):
-                                bad.append(dict(tool=c.get("name"), path=v))
-                    if c.get("name") not in (
-                        "Read",
-                        "Edit",
-                        "Write",
-                        "Glob",
-                        "Grep",
-                        "mcp__xsim__run",
-                    ):
-                        bad.append(dict(tool=c.get("name"), input=str(i)[:200]))
+                    yield c
+
+
+def outside(ws, v):
+    """Is the path v (absolute, or relative to the workspace ws) outside the workspace?"""
+    q = str((Path(ws) / v).resolve())
+    return not (q == ws or q.startswith(ws + "/"))
+
+
+def glob_outside(ws, base, pattern):
+    """Can a Glob pattern, taken from the directory `base`, match outside the workspace? Its
+    leading part without wildcards is outside, or a `..` comes after a wildcard."""
+    parts = Path(pattern).parts
+    n = next((j for j, x in enumerate(parts) if set(x) & set("*?[{")), len(parts))
+    return ".." in parts[n:] or outside(ws, str(Path(base, *parts[:n])))
+
+
+def audit_paths(record, ws):
+    """Did the agent's tools touch anything outside its workspace? -> the paths and Glob patterns
+    outside it that its tool calls named, and every call of a tool other than the session's (from
+    the CLI's own stream: every Read / Edit / Write / Glob / Grep call and every shell command)."""
+    ws, bad, calls = str(Path(ws).resolve()), [], 0
+    for c in tool_calls(record):
+        calls += 1
+        name, i = c.get("name"), c.get("input") or {}
+        for k in ("file_path", "path", "notebook_path"):
+            v = i.get(k)
+            if isinstance(v, str) and v and outside(ws, v):
+                bad.append(dict(tool=name, path=v))
+        pattern, base = i.get("pattern"), i.get("path")
+        base = base if isinstance(base, str) else ""
+        # (a `path` outside is listed above: the pattern is then not listed again)
+        if name == "Glob" and isinstance(pattern, str) and not outside(ws, base):
+            if glob_outside(ws, base, pattern):
+                bad.append(dict(tool=name, pattern=pattern))
+        if name not in ("Read", "Edit", "Write", "Glob", "Grep", "mcp__xsim__run"):
+            bad.append(dict(tool=name, input=str(i)[:200]))
     return dict(tool_calls=calls, outside_workspace=bad)

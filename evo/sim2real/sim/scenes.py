@@ -5,12 +5,11 @@ A scene is a JSON-able dict (mm, degrees, kg/m3, colours by name). The simulator
 
     {"seed": 7,
      "cylinder": {"diameter_mm", "height_mm", "hole_mm", "color", "rgb", "density", "xy_mm"},
-     "stand": {"board_mm": [side, side, thickness], "stick_diameter_mm", "stick_height_mm", "color",
-         "rgb",
-               "stick_color", "stick_rgb", "density", "xy_mm", "yaw_deg"},
+     "stand": {"board_mm": [side, side, thickness], "stick_diameter_mm", "stick_height_mm",
+               "color", "rgb", "stick_color", "stick_rgb", "density", "xy_mm", "yaw_deg"},
      "distractors": [{"shape", "size_mm", "color", "rgb", "density", "xy_mm", "yaw_deg"}, ...],
      "table": {"height_mm", "pattern", "color", "rgb", "color2", "rgb2", "size_mm", "angle_deg",
-         "texture_seed"}}
+               "texture_seed"}}
 
     empty(seed)          a session's episode: a bare table for the left arm alone, without the
                          simulator's objects; a world's scene() fills it (world_scene checks what it
@@ -443,87 +442,91 @@ def _mjcf_fragment(root):
     return ET.tostring(alone, encoding="unicode")
 
 
-def world_mjcf(text):
-    """A world's MJCF text -> the same, checked (ValueError with the reason): only the elements of
-    _MJCF_TAGS, no attribute of _MJCF_NOT, every name and every reference to a name starts with
-    "w_", within MJCF's limits, and the simulator compiles it on its own."""
-    root = _mjcf_root(text)
-    pre, n = MJCF["prefix"], dict(body=0, geom=0, joint=0, numbers=0)
+def _mjcf_attributes(c, what, n):
+    """An element's attributes: none of _MJCF_NOT, and every name or reference to a name starts
+    with the prefix. The numbers of a mesh are counted in n."""
+    pre = MJCF["prefix"]
+    for k, v in c.attrib.items():
+        if k in _MJCF_NOT:
+            raise ValueError(f"{what}: the attribute {k} is not allowed")
+        if k in _MJCF_NAMES and not v.startswith(pre):
+            raise ValueError(
+                f'{what}: {k}="{v}": every name in a world\'s MJCF starts with "{pre}" '
+                "(your own bodies; the "
+                "simulator's own cannot be named)"
+            )
+        n["numbers"] += v.count(" ") + 1 if k in ("vertex", "face", "normal", "texcoord") else 0
 
-    def walk(e, where):
-        for c in e:
-            if not isinstance(c.tag, str):
-                raise ValueError("mjcf: elements only")
-            if c.tag in _MJCF_UNSUPPORTED:
-                raise ValueError(f"mjcf: <{c.tag}>: {_MJCF_UNSUPPORTED[c.tag]}")
-            if c.tag not in _MJCF_TAGS[where]:
-                raise ValueError(
-                    f"mjcf: <{c.tag}> cannot be in <{e.tag}> here; in it: "
-                    f"{', '.join(_MJCF_TAGS[where])}"
-                )
-            what = f"mjcf: <{c.tag}" + (f' name="{c.get("name")}"' if c.get("name") else "") + ">"
-            for k, v in c.attrib.items():
-                if k in _MJCF_NOT:
-                    raise ValueError(f"{what}: the attribute {k} is not allowed")
-                if k in _MJCF_NAMES and not v.startswith(pre):
-                    raise ValueError(
-                        f'{what}: {k}="{v}": every name in a world\'s MJCF starts with "{pre}" '
-                        "(your own bodies; the "
-                        "simulator's own cannot be named)"
-                    )
-                n["numbers"] += (
-                    v.count(" ") + 1 if k in ("vertex", "face", "normal", "texcoord") else 0
-                )
-            if c.tag == "texture" and c.get("builtin", "none") == "none":
-                raise ValueError(
-                    f"{what}: a built-in texture (builtin = gradient, checker or flat)"
-                )
-            if c.tag == "mesh" and where == "asset" and not c.get("vertex"):
-                raise ValueError(f"{what}: a mesh is given by its vertex attribute (no file)")
-            if c.tag == "composite":
-                if c.get("type") not in COMPOSITES:
-                    raise ValueError(f"{what}: its type is one of {', '.join(COMPOSITES)}")
-                if not c.get("prefix"):
-                    raise ValueError(
-                        f'{what}: a composite has a prefix of its own (prefix="w_sponge"): its '
-                        "bodies are named by it"
-                    )
-                if any(
-                    o is not c
-                    and o.get("prefix")
-                    and (
-                        o.get("prefix").startswith(c.get("prefix"))
-                        or c.get("prefix").startswith(o.get("prefix"))
-                    )
-                    for o in root.iter("composite")
-                ):
-                    raise ValueError(f"{what}: no composite's prefix begins with another's")
-            if c.tag in ("body",):
-                n["body"] += 1
-            if c.tag == "geom" and where != "default" and e.tag != "spatial":
-                n["geom"] += 1
-            if c.tag in ("joint", "freejoint") and where == "body":
-                n["joint"] += 1
-            if (
-                c.tag in _MJCF_TAGS
-                and not (
-                    c.tag == "joint" or c.tag == "geom" or c.tag == "tendon" or c.tag == "equality"
-                )
-                and e.tag != "composite"
-            ):
-                walk(c, c.tag)
-            elif c.tag in (
-                "joint",
-                "geom",
-                "tendon",
-                "equality",
-                "mesh",
-                "material",
-                "site",
-                "pair",
-            ) and len(c):
-                raise ValueError(f"{what}: it has no elements inside")
 
+def _mjcf_composite(c, what, root):
+    """A composite: a type of COMPOSITES and a prefix of its own, which no other composite's
+    begins with."""
+    if c.get("type") not in COMPOSITES:
+        raise ValueError(f"{what}: its type is one of {', '.join(COMPOSITES)}")
+    if not c.get("prefix"):
+        raise ValueError(
+            f'{what}: a composite has a prefix of its own (prefix="w_sponge"): its '
+            "bodies are named by it"
+        )
+    if any(
+        o is not c
+        and o.get("prefix")
+        and (
+            o.get("prefix").startswith(c.get("prefix"))
+            or c.get("prefix").startswith(o.get("prefix"))
+        )
+        for o in root.iter("composite")
+    ):
+        raise ValueError(f"{what}: no composite's prefix begins with another's")
+
+
+def _mjcf_walk(e, where, root, n):
+    """The elements inside e (`where`: its kind in _MJCF_TAGS): each one allowed there and checked,
+    then those inside it. The joints written out and the meshes' numbers are counted in n."""
+    for c in e:
+        if not isinstance(c.tag, str):
+            raise ValueError("mjcf: elements only")
+        if c.tag in _MJCF_UNSUPPORTED:
+            raise ValueError(f"mjcf: <{c.tag}>: {_MJCF_UNSUPPORTED[c.tag]}")
+        if c.tag not in _MJCF_TAGS[where]:
+            raise ValueError(
+                f"mjcf: <{c.tag}> cannot be in <{e.tag}> here; in it: "
+                f"{', '.join(_MJCF_TAGS[where])}"
+            )
+        what = f"mjcf: <{c.tag}" + (f' name="{c.get("name")}"' if c.get("name") else "") + ">"
+        _mjcf_attributes(c, what, n)
+        if c.tag == "texture" and c.get("builtin", "none") == "none":
+            raise ValueError(f"{what}: a built-in texture (builtin = gradient, checker or flat)")
+        if c.tag == "mesh" and where == "asset" and not c.get("vertex"):
+            raise ValueError(f"{what}: a mesh is given by its vertex attribute (no file)")
+        if c.tag == "composite":
+            _mjcf_composite(c, what, root)
+        if c.tag in ("joint", "freejoint") and where == "body":
+            n["joints"] += 1
+        # (joint, geom, tendon and equality are elements without elements here; a composite's
+        # own elements have none either)
+        if (
+            c.tag in _MJCF_TAGS
+            and c.tag not in ("joint", "geom", "tendon", "equality")
+            and e.tag != "composite"
+        ):
+            _mjcf_walk(c, c.tag, root, n)
+        elif c.tag in (
+            "joint",
+            "geom",
+            "tendon",
+            "equality",
+            "mesh",
+            "material",
+            "site",
+            "pair",
+        ) and len(c):
+            raise ValueError(f"{what}: it has no elements inside")
+
+
+def _mjcf_sections(root, n):
+    """<mujoco>'s sections: each one of _MJCF_TAGS["mujoco"], once, without attributes; their
+    elements checked (_mjcf_walk)."""
     seen = set()
     for sec in root:
         if sec.tag in _MJCF_UNSUPPORTED:
@@ -543,16 +546,12 @@ def world_mjcf(text):
                 'class="w_...">): the main '
                 "class is the simulator's"
             )
-        walk(sec, sec.tag)
-    if root.find("worldbody") is None or not len(root.find("worldbody")):
-        raise ValueError("mjcf: a <worldbody> with your bodies")
-    for k, lim in (("joint", "joints"), ("numbers", "numbers")):
-        if n[k] > MJCF[lim]:
-            raise ValueError(
-                f"mjcf: {n[k]} "
-                f"{'joints written out' if k == 'joint' else 'numbers in its meshes'}; at most "
-                f"{MJCF[lim]}"
-            )
+        _mjcf_walk(sec, sec.tag, root, n)
+
+
+def _mjcf_compiles(text):
+    """MuJoCo compiles the world's MJCF on its own, into a model within MJCF's limits (ValueError
+    otherwise)."""
     import mujoco
 
     try:
@@ -570,6 +569,21 @@ def world_mjcf(text):
     ):
         if have > MJCF[lim]:
             raise ValueError(f"mjcf: {have} {what} (the composites' included); at most {MJCF[lim]}")
+
+
+def world_mjcf(text):
+    """A world's MJCF text -> the same, checked (ValueError with the reason): only the elements of
+    _MJCF_TAGS, no attribute of _MJCF_NOT, every name and every reference to a name starts with
+    "w_", within MJCF's limits, and the simulator compiles it on its own."""
+    root = _mjcf_root(text)
+    n = dict(joints=0, numbers=0)
+    _mjcf_sections(root, n)
+    if root.find("worldbody") is None or not len(root.find("worldbody")):
+        raise ValueError("mjcf: a <worldbody> with your bodies")
+    for k, what in (("joints", "joints written out"), ("numbers", "numbers in its meshes")):
+        if n[k] > MJCF[k]:
+            raise ValueError(f"mjcf: {n[k]} {what}; at most {MJCF[k]}")
+    _mjcf_compiles(text)
     return text
 
 
@@ -623,8 +637,7 @@ def _world_depth(dp, what):
             if not isinstance(t, (list, tuple)) or len(t) != 4:
                 raise ValueError(
                     f"{what}.table_holes: null, or [the part without depth up to a distance, that "
-                    "distance (mm), "
-                    "how much more per metre beyond it, the most]"
+                    "distance (mm), how much more per metre beyond it, the most]"
                 )
             d = dict(a=t[0], b=t[1], c=t[2], d=t[3])
             out["table_holes"] = (
@@ -710,11 +723,12 @@ def camera_models(sc, base, min_z, calib):
     P, Z, ideal, C, F = {}, {}, {}, {}, {}
     for cam in CAMERAS:
         v = c.get(cam) or {}
-        p = dict(
-            base,
+        # (a camera's own setting holds over the one for all cameras)
+        p = {
+            **base,
             **_world_depth(c.get("depth") or {}, "cameras.depth"),
             **_world_depth(v.get("depth") or {}, f"cameras.{cam}.depth"),
-        )
+        }
         Z[cam] = p.pop("min_z", min_z)
         P[cam] = p
         ideal[cam] = bool(v.get("ideal"))
@@ -919,6 +933,115 @@ def world_table(t, seed=0):
     return out
 
 
+def _need(d, k, r, what):
+    """d[k] as a number within the range r (_num); ValueError if it is absent."""
+    if d.get(k) is None:
+        raise ValueError(f"{what} is missing")
+    return _num(d, k, r, what)
+
+
+def _world_cylinder(c):
+    """A world's cylinder, its values checked against WORLD (not its z_mm and contact fields:
+    world_scene adds them)."""
+    W = WORLD
+    cyl = dict(
+        diameter_mm=_need(c, "diameter_mm", W["cyl_d"], "cylinder.diameter_mm"),
+        height_mm=_need(c, "height_mm", W["cyl_h"], "cylinder.height_mm"),
+        hole_mm=_need(c, "hole_mm", W["hole"], "cylinder.hole_mm"),
+        color=str(c.get("color", "")),
+        rgb=_rgb3(c.get("rgb"), "cylinder"),
+        density=_need(c, "density", W["density"], "cylinder.density"),
+        xy_mm=_xy(c.get("xy_mm"), "cylinder"),
+    )
+    if cyl["diameter_mm"] < cyl["hole_mm"] + 2 * W["wall"]:
+        raise ValueError(
+            f"cylinder: its wall would be under {W['wall']:g} mm ({cyl['diameter_mm']:g} across, "
+            f"hole {cyl['hole_mm']:g})"
+        )
+    if c.get("sides"):
+        cyl["sides"] = int(_num(c, "sides", W["sides"], "cylinder.sides"))
+    return cyl
+
+
+def _world_stand(s):
+    """A world's stand, its values checked against WORLD (not its z_mm and contact fields)."""
+    W = WORLD
+    b = s.get("board_mm")
+    if not isinstance(b, (list, tuple)) or len(b) != 3:
+        raise ValueError("stand.board_mm: [side, side, thickness]")
+    bd = dict(a=b[0], b=b[1], t=b[2])
+    stand = dict(
+        board_mm=[
+            _num(bd, "a", W["board"], "stand.board_mm side"),
+            _num(bd, "b", W["board"], "stand.board_mm side"),
+            _num(bd, "t", W["board_t"], "stand.board_mm thickness"),
+        ],
+        stick_diameter_mm=_need(s, "stick_diameter_mm", W["stick_d"], "stand.stick_diameter_mm"),
+        stick_height_mm=_need(s, "stick_height_mm", W["stick_h"], "stand.stick_height_mm"),
+        color=str(s.get("color", "")),
+        rgb=_rgb3(s.get("rgb"), "stand"),
+        stick_color=str(s.get("stick_color", "")),
+        stick_rgb=_rgb3(s.get("stick_rgb"), "stand.stick"),
+        density=_need(s, "density", W["density"], "stand.density"),
+        xy_mm=_xy(s.get("xy_mm"), "stand"),
+        yaw_deg=_num(s, "yaw_deg", (-360, 360), "stand.yaw_deg", 0.0),
+    )
+    n = int(_num(s, "sticks", W["sticks"], "stand.sticks", 1))
+    if n > 1:  # (several sticks in a row along the board's first side)
+        gap = _need(s, "stick_spacing_mm", W["spacing"], "stand.stick_spacing_mm")
+        if (
+            gap < stand["stick_diameter_mm"] + 2
+            or (n - 1) * gap + stand["stick_diameter_mm"] > stand["board_mm"][0]
+        ):
+            raise ValueError(
+                f"stand: {n} sticks {gap:g} mm apart do not stand apart on a board "
+                f"{stand['board_mm'][0]:g} mm long"
+            )
+        stand.update(sticks=n, stick_spacing_mm=gap)
+    return stand
+
+
+def _world_distractor(d, what):
+    """One of a world's distractors, checked against WORLD."""
+    W = WORLD
+    if not isinstance(d, dict) or d.get("shape") not in DIS_SIZES:
+        raise ValueError(f"{what}: a dict whose shape is one of {', '.join(DIS_SIZES)}")
+    _known(
+        d,
+        ("shape", "size_mm", "color", "rgb", "density", "xy_mm", "yaw_deg", "z_mm") + CONTACT_KEYS,
+        what,
+    )
+    z = d.get("size_mm")
+    if not isinstance(z, (list, tuple)) or len(z) != DIS_SIZES[d["shape"]]:
+        raise ValueError(f"{what}.size_mm: {DIS_SIZES[d['shape']]} numbers for a {d['shape']}")
+    o = dict(
+        shape=d["shape"],
+        size_mm=[_num(dict(v=v), "v", W["size"], what + ".size_mm") for v in z],
+        color=str(d.get("color", "")),
+        rgb=_rgb3(d.get("rgb"), what),
+        density=_need(d, "density", W["density"], what + ".density"),
+        xy_mm=_xy(d.get("xy_mm"), what),
+        yaw_deg=_num(d, "yaw_deg", (-360, 360), what + ".yaw_deg", 0.0),
+    )
+    if d.get("z_mm"):
+        o["z_mm"] = _num(d, "z_mm", W["z"], what + ".z_mm")
+    o.update(world_contact(d, what))
+    return o
+
+
+def _world_arm(sc, before):
+    """The scene's arm, checked: "left" or None (both arms). A one-armed scene stays one."""
+    if before is not None and before.get("arm") == "left" and sc.get("arm") != "left":
+        raise ValueError('arm: this scene is the left arm\'s alone ("arm": "left" stays)')
+    if sc.get("arm") is None:
+        return None
+    if sc["arm"] != "left":
+        raise ValueError(
+            'arm: "left" (the left arm alone, within the real rig\'s limits) or absent'
+        )
+    return "left"
+
+
 def world_scene(sc, before=None):
     """A scene as a world's code returned it -> the scene the simulation builds: every value checked
     against WORLD (ValueError with the reason), unknown fields refused, nothing else changed.
@@ -974,62 +1097,7 @@ def world_scene(sc, before=None):
         + CONTACT_KEYS,
         "stand",
     )
-
-    def need(d, k, r, what):
-        return (
-            _num(d, k, r, what)
-            if d.get(k) is not None
-            else (_ for _ in ()).throw(ValueError(f"{what} is missing"))
-        )
-
-    cyl = dict(
-        diameter_mm=need(c, "diameter_mm", W["cyl_d"], "cylinder.diameter_mm"),
-        height_mm=need(c, "height_mm", W["cyl_h"], "cylinder.height_mm"),
-        hole_mm=need(c, "hole_mm", W["hole"], "cylinder.hole_mm"),
-        color=str(c.get("color", "")),
-        rgb=_rgb3(c.get("rgb"), "cylinder"),
-        density=need(c, "density", W["density"], "cylinder.density"),
-        xy_mm=_xy(c.get("xy_mm"), "cylinder"),
-    )
-    if cyl["diameter_mm"] < cyl["hole_mm"] + 2 * W["wall"]:
-        raise ValueError(
-            f"cylinder: its wall would be under {W['wall']:g} mm ({cyl['diameter_mm']:g} across, "
-            f"hole {cyl['hole_mm']:g})"
-        )
-    if c.get("sides"):
-        cyl["sides"] = int(_num(c, "sides", W["sides"], "cylinder.sides"))
-    b = s_.get("board_mm")
-    if not isinstance(b, (list, tuple)) or len(b) != 3:
-        raise ValueError("stand.board_mm: [side, side, thickness]")
-    bd = dict(a=b[0], b=b[1], t=b[2])
-    stand = dict(
-        board_mm=[
-            _num(bd, "a", W["board"], "stand.board_mm side"),
-            _num(bd, "b", W["board"], "stand.board_mm side"),
-            _num(bd, "t", W["board_t"], "stand.board_mm thickness"),
-        ],
-        stick_diameter_mm=need(s_, "stick_diameter_mm", W["stick_d"], "stand.stick_diameter_mm"),
-        stick_height_mm=need(s_, "stick_height_mm", W["stick_h"], "stand.stick_height_mm"),
-        color=str(s_.get("color", "")),
-        rgb=_rgb3(s_.get("rgb"), "stand"),
-        stick_color=str(s_.get("stick_color", "")),
-        stick_rgb=_rgb3(s_.get("stick_rgb"), "stand.stick"),
-        density=need(s_, "density", W["density"], "stand.density"),
-        xy_mm=_xy(s_.get("xy_mm"), "stand"),
-        yaw_deg=_num(s_, "yaw_deg", (-360, 360), "stand.yaw_deg", 0.0),
-    )
-    n = int(_num(s_, "sticks", W["sticks"], "stand.sticks", 1))
-    if n > 1:
-        gap = need(s_, "stick_spacing_mm", W["spacing"], "stand.stick_spacing_mm")
-        if (
-            gap < stand["stick_diameter_mm"] + 2
-            or (n - 1) * gap + stand["stick_diameter_mm"] > stand["board_mm"][0]
-        ):
-            raise ValueError(
-                f"stand: {n} sticks {gap:g} mm apart do not stand apart on a board "
-                f"{stand['board_mm'][0]:g} mm long"
-            )
-        stand.update(sticks=n, stick_spacing_mm=gap)
+    cyl, stand = _world_cylinder(c), _world_stand(s_)
     for d, src, what in ((cyl, c, "cylinder"), (stand, s_, "stand")):
         if src.get("z_mm"):
             d["z_mm"] = _num(src, "z_mm", W["z"], what + ".z_mm")
@@ -1037,46 +1105,14 @@ def world_scene(sc, before=None):
     dis = sc.get("distractors") or []
     if not isinstance(dis, list) or len(dis) > W["distractors"]:
         raise ValueError(f"distractors: a list of at most {W['distractors']}")
-    out_d = []
-    for k, d in enumerate(dis):
-        what = f"distractors[{k}]"
-        if not isinstance(d, dict) or d.get("shape") not in DIS_SIZES:
-            raise ValueError(f"{what}: a dict whose shape is one of {', '.join(DIS_SIZES)}")
-        _known(
-            d,
-            ("shape", "size_mm", "color", "rgb", "density", "xy_mm", "yaw_deg", "z_mm")
-            + CONTACT_KEYS,
-            what,
-        )
-        z = d.get("size_mm")
-        if not isinstance(z, (list, tuple)) or len(z) != DIS_SIZES[d["shape"]]:
-            raise ValueError(f"{what}.size_mm: {DIS_SIZES[d['shape']]} numbers for a {d['shape']}")
-        o = dict(
-            shape=d["shape"],
-            size_mm=[_num(dict(v=v), "v", W["size"], what + ".size_mm") for v in z],
-            color=str(d.get("color", "")),
-            rgb=_rgb3(d.get("rgb"), what),
-            density=need(d, "density", W["density"], what + ".density"),
-            xy_mm=_xy(d.get("xy_mm"), what),
-            yaw_deg=_num(d, "yaw_deg", (-360, 360), what + ".yaw_deg", 0.0),
-        )
-        if d.get("z_mm"):
-            o["z_mm"] = _num(d, "z_mm", W["z"], what + ".z_mm")
-        o.update(world_contact(d, what))
-        out_d.append(o)
+    out_d = [_world_distractor(d, f"distractors[{k}]") for k, d in enumerate(dis)]
     out_e = world_extras(sc.get("extras"))
     out.update(cylinder=cyl, stand=stand, distractors=out_d)
     if out_e:
         out["extras"] = out_e
     if sc.get("table") is not None:
         out["table"] = world_table(sc["table"], out["seed"])
-    if before is not None and before.get("arm") == "left" and sc.get("arm") != "left":
-        raise ValueError('arm: this scene is the left arm\'s alone ("arm": "left" stays)')
-    if sc.get("arm") is not None:
-        if sc["arm"] != "left":
-            raise ValueError(
-                'arm: "left" (the left arm alone, within the real rig\'s limits) or absent'
-            )
+    if _world_arm(sc, before):
         out["arm"] = "left"
     if sc.get("mjcf"):  # (bodies of the world's own, as MJCF)
         out["mjcf"] = world_mjcf(sc["mjcf"])
@@ -1216,68 +1252,79 @@ def _off_ruler(y, r):
     return y + r <= RULER[0] or y - r >= RULER[1]
 
 
+def _in_ranges(it, p):
+    return it["x"][0] <= p[0] <= it["x"][1] and it["y"][0] <= p[1] <= it["y"][1]
+
+
+def _clash(items, gaps, i, p, placed):
+    """Why item i cannot stand at p among the placed ones ({index: xy}): on the ruler, or too
+    little free table to one of them ("": it can)."""
+    it = items[i]
+    if not _off_ruler(p[1], it["r"]):
+        return (
+            f"{it['name']} would stand on the ruler (keep it below y = {RULER[0]:.0f} - its "
+            "half width)"
+        )
+    for j, q in placed.items():
+        o = items[j]
+        need = gaps[
+            "task"
+            if it["kind"] == o["kind"] == "task"
+            else "mixed"
+            if "task" in (it["kind"], o["kind"])
+            else "dis"
+        ]
+        if it.get("near", (None,))[0] == j:
+            need = it["near"][1][0]
+        free = math.dist(p, q) - it["r"] - o["r"]
+        if free < need - 1e-6:
+            return (
+                f"{it['name']} and {o['name']}: {free:.0f} mm of free table between them "
+                f"(their outlines' circles), at least {need:.0f} needed"
+            )
+    return ""
+
+
+def _draw_place(rng, items, i, placed):
+    """A random place for item i: within its ranges, or beside its `near` item (None when that
+    falls outside its ranges)."""
+    it = items[i]
+    if "near" not in it:
+        return [float(rng.uniform(*it["x"])), float(rng.uniform(*it["y"]))]
+    j, g = it["near"]
+    a = rng.uniform(0, 2 * math.pi)
+    dist = items[j]["r"] + it["r"] + rng.uniform(*g)
+    p = [placed[j][0] + dist * math.cos(a), placed[j][1] + dist * math.sin(a)]
+    return p if _in_ranges(it, p) else None
+
+
 def _arrange(rng, items, gaps, tries=300, rounds=60):
     """Positions for the items (dicts: r, x and y ranges of the centre, xy if fixed, kind "task" |
     "dis"; `near`: (index of an item before it, (gap range)) puts it that close to that item) ->
     [[x, y], ...]; ValueError if the fixed ones break a rule or the rest does not fit."""
-
-    def ok(i, p, placed):
-        it = items[i]
-        if not _off_ruler(p[1], it["r"]):
-            return (
-                f"{it['name']} would stand on the ruler (keep it below y = {RULER[0]:.0f} - its "
-                "half width)"
-            )
-        for j, q in placed.items():
-            o = items[j]
-            need = gaps[
-                "task"
-                if it["kind"] == o["kind"] == "task"
-                else "mixed"
-                if "task" in (it["kind"], o["kind"])
-                else "dis"
-            ]
-            if it.get("near", (None,))[0] == j:
-                need = it["near"][1][0]
-            free = math.dist(p, q) - it["r"] - o["r"]
-            if free < need - 1e-6:
-                return (
-                    f"{it['name']} and {o['name']}: {free:.0f} mm of free table between them "
-                    f"(their outlines' circles), at least {need:.0f} needed"
-                )
-        return ""
-
     fixed = {
         i: list(map(float, it["xy"])) for i, it in enumerate(items) if it.get("xy") is not None
     }
     done = {}
     for i, p in fixed.items():
         it = items[i]
-        if not (it["x"][0] <= p[0] <= it["x"][1] and it["y"][0] <= p[1] <= it["y"][1]):
+        if not _in_ranges(it, p):
             raise ValueError(
                 f"{it['name']}: xy_mm {p} is outside x {it['x'][0]}..{it['x'][1]}, y "
                 f"{it['y'][0]}..{it['y'][1]}"
             )
-        why = ok(i, p, done)
+        why = _clash(items, gaps, i, p, done)
         if why:
             raise ValueError(why)
         done[i] = p
-    for _ in range(rounds):
+    for _ in range(rounds):  # (a round: the free items one after the other, each in `tries` draws)
         placed = dict(fixed)
-        for i, it in enumerate(items):
+        for i in range(len(items)):
             if i in placed:
                 continue
             for _ in range(tries):
-                if "near" in it:
-                    j, g = it["near"]
-                    a = rng.uniform(0, 2 * math.pi)
-                    dist = items[j]["r"] + it["r"] + rng.uniform(*g)
-                    p = [placed[j][0] + dist * math.cos(a), placed[j][1] + dist * math.sin(a)]
-                    if not (it["x"][0] <= p[0] <= it["x"][1] and it["y"][0] <= p[1] <= it["y"][1]):
-                        continue
-                else:
-                    p = [float(rng.uniform(*it["x"])), float(rng.uniform(*it["y"]))]
-                if not ok(i, p, placed):
+                p = _draw_place(rng, items, i, placed)
+                if p is not None and not _clash(items, gaps, i, p, placed):
                     placed[i] = [round(p[0], 1), round(p[1], 1)]
                     break
             else:
@@ -1321,6 +1368,87 @@ def _known(d, keys, what):
         )
 
 
+def _build_diameters(rng, spec, c, s):
+    """The stick's and the cylinder's diameters and the hole's clearance: spec's where it has them
+    (ValueError if they leave the cylinder no wall), the others drawn to fit."""
+    T = TRAIN
+    stick_d = _num(s, "stick_diameter_mm", T["stick_d"], "stand.stick_diameter_mm")
+    cyl_d = _num(c, "diameter_mm", T["cyl_d"], "cylinder.diameter_mm")
+    clear = _num(spec, "hole_clearance_mm", T["clearance"], "hole_clearance_mm", CLEARANCE)
+    if stick_d is None:
+        stick_d = _u(
+            rng,
+            (
+                T["stick_d"][0],
+                min(T["stick_d"][1], (cyl_d if cyl_d is not None else 1e9) - clear - 2 * WALL),
+            ),
+        )
+    if cyl_d is None:
+        cyl_d = _u(rng, (max(T["cyl_d"][0], stick_d + clear + 2 * WALL), T["cyl_d"][1]))
+    if cyl_d < stick_d + clear + 2 * WALL - 1e-9:
+        raise ValueError(
+            f"the cylinder ({cyl_d:g} mm) must be at least {clear + 2 * WALL:g} mm wider than the "
+            f"stick ({stick_d:g} mm): "
+            f"the hole is the stick + {clear:g} mm, the wall at least {WALL:g} mm"
+        )
+    return stick_d, cyl_d, clear
+
+
+def _build_board(rng, s):
+    """The stand's board [side, side, thickness]: the spec's, checked, or drawn."""
+    T = TRAIN
+    board = s.get("board_mm")
+    if board is None:
+        return [_u(rng, T["board"], 1), _u(rng, T["board"], 1), _u(rng, T["board_t"], 1)]
+    if not isinstance(board, (list, tuple)) or len(board) != 3:
+        raise ValueError("stand.board_mm: [side, side, thickness]")
+    bd = dict(a=board[0], b=board[1], t=board[2])
+    return [
+        _num(bd, "a", T["board"], "stand.board_mm side"),
+        _num(bd, "b", T["board"], "stand.board_mm side"),
+        _num(bd, "t", T["board_t"], "stand.board_mm thickness"),
+    ]
+
+
+def _build_distractor(rng, g, what):
+    """A distractor from a partial one: drawn whole, then g's values where it has them."""
+    T = TRAIN
+    _known(g, ("shape", "size_mm", "color", "density", "xy_mm", "yaw_deg"), what)
+    if g.get("shape") is not None and g["shape"] not in SHAPES:
+        raise ValueError(f"{what}.shape: {g['shape']!r} is not one of {', '.join(SHAPES)}")
+    d = _distractor(rng, [g["shape"]] if g.get("shape") else SHAPES, list(COLOURS))
+    if g.get("size_mm") is not None:
+        z, n = g["size_mm"], 3 if d["shape"] == "box" else 2
+        if not isinstance(z, (list, tuple)) or len(z) != n:
+            raise ValueError(
+                f"{what}.size_mm: " + ("[side, side, height]" if n == 3 else "[diameter, height]")
+            )
+        zd = {str(i): v for i, v in enumerate(z)}
+        d["size_mm"] = [
+            _num(zd, str(i), T["dis_size"] if i < n - 1 else T["dis_h"], f"{what}.size_mm[{i}]")
+            for i in range(n)
+        ]
+    d["color"] = _colour(g, "color", what + ".color") or d["color"]
+    d["density"] = _num(g, "density", T["density"], what + ".density") or d["density"]
+    d["yaw_deg"] = _num(g, "yaw_deg", (-360, 360), what + ".yaw_deg", d["yaw_deg"])
+    d["rgb"] = _rgb(rng, d["color"])
+    return d
+
+
+def _build_distractors(rng, ds):
+    """spec["distractors"] (None: a random number of them; a number; a list of partial ones) ->
+    the distractors, and the xy_mm each one asks for (None: anywhere)."""
+    T = TRAIN
+    if ds is None:
+        ds = int(rng.integers(T["dis_n"][0], T["dis_n"][1] + 1))
+    if isinstance(ds, (int, float)) and not isinstance(ds, bool):
+        ds = [{} for _ in range(int(_num(dict(n=ds), "n", T["dis_n"], "distractors (how many)")))]
+    if not isinstance(ds, list) or len(ds) > T["dis_n"][1]:
+        raise ValueError(f"distractors: a number or a list of at most {T['dis_n'][1]}")
+    dis = [_build_distractor(rng, g, f"distractors[{k}]") for k, g in enumerate(ds)]
+    return dis, [g.get("xy_mm") for g in ds]
+
+
 def build(spec=None, seed=0):
     """A scene within the training limits from a partial one: spec's values where it has them
     (ValueError if one is outside the limits), random ones elsewhere (by `seed`, or
@@ -1348,37 +1476,9 @@ def build(spec=None, seed=0):
         "stand",
     )
     names = list(COLOURS)
-    stick_d = _num(s, "stick_diameter_mm", T["stick_d"], "stand.stick_diameter_mm")
-    cyl_d = _num(c, "diameter_mm", T["cyl_d"], "cylinder.diameter_mm")
-    clear = _num(spec, "hole_clearance_mm", T["clearance"], "hole_clearance_mm", CLEARANCE)
-    if stick_d is None:
-        stick_d = _u(
-            rng,
-            (
-                T["stick_d"][0],
-                min(T["stick_d"][1], (cyl_d if cyl_d is not None else 1e9) - clear - 2 * WALL),
-            ),
-        )
-    if cyl_d is None:
-        cyl_d = _u(rng, (max(T["cyl_d"][0], stick_d + clear + 2 * WALL), T["cyl_d"][1]))
-    if cyl_d < stick_d + clear + 2 * WALL - 1e-9:
-        raise ValueError(
-            f"the cylinder ({cyl_d:g} mm) must be at least {clear + 2 * WALL:g} mm wider than the "
-            f"stick ({stick_d:g} mm): "
-            f"the hole is the stick + {clear:g} mm, the wall at least {WALL:g} mm"
-        )
-    board = s.get("board_mm")
-    if board is not None:
-        if not isinstance(board, (list, tuple)) or len(board) != 3:
-            raise ValueError("stand.board_mm: [side, side, thickness]")
-        bd = dict(a=board[0], b=board[1], t=board[2])
-        board = [
-            _num(bd, "a", T["board"], "stand.board_mm side"),
-            _num(bd, "b", T["board"], "stand.board_mm side"),
-            _num(bd, "t", T["board_t"], "stand.board_mm thickness"),
-        ]
-    else:
-        board = [_u(rng, T["board"], 1), _u(rng, T["board"], 1), _u(rng, T["board_t"], 1)]
+    # (the order of the draws below is the scene of a seed: it stays)
+    stick_d, cyl_d, clear = _build_diameters(rng, spec, c, s)
+    board = _build_board(rng, s)
     col = _colour(s, "color", "stand.color") or str(rng.choice(names))
     scol = _colour(s, "stick_color", "stand.stick_color") or (
         col if rng.random() < 0.5 else str(rng.choice(names))
@@ -1406,38 +1506,7 @@ def build(spec=None, seed=0):
         rgb=_rgb(rng, ccol),
         density=_num(c, "density", T["density"], "cylinder.density") or _u(rng, T["density"], 10),
     )
-    ds = spec.get("distractors")
-    if ds is None:
-        ds = int(rng.integers(T["dis_n"][0], T["dis_n"][1] + 1))
-    if isinstance(ds, (int, float)) and not isinstance(ds, bool):
-        ds = [{} for _ in range(int(_num(dict(n=ds), "n", T["dis_n"], "distractors (how many)")))]
-    if not isinstance(ds, list) or len(ds) > T["dis_n"][1]:
-        raise ValueError(f"distractors: a number or a list of at most {T['dis_n'][1]}")
-    dis, dxy = [], []
-    for k, g in enumerate(ds):
-        what = f"distractors[{k}]"
-        _known(g, ("shape", "size_mm", "color", "density", "xy_mm", "yaw_deg"), what)
-        if g.get("shape") is not None and g["shape"] not in SHAPES:
-            raise ValueError(f"{what}.shape: {g['shape']!r} is not one of {', '.join(SHAPES)}")
-        d = _distractor(rng, [g["shape"]] if g.get("shape") else SHAPES, names)
-        if g.get("size_mm") is not None:
-            z, n = g["size_mm"], 3 if d["shape"] == "box" else 2
-            if not isinstance(z, (list, tuple)) or len(z) != n:
-                raise ValueError(
-                    f"{what}.size_mm: "
-                    + ("[side, side, height]" if n == 3 else "[diameter, height]")
-                )
-            zd = {str(i): v for i, v in enumerate(z)}
-            d["size_mm"] = [
-                _num(zd, str(i), T["dis_size"] if i < n - 1 else T["dis_h"], f"{what}.size_mm[{i}]")
-                for i in range(n)
-            ]
-        d["color"] = _colour(g, "color", what + ".color") or d["color"]
-        d["density"] = _num(g, "density", T["density"], what + ".density") or d["density"]
-        d["yaw_deg"] = _num(g, "yaw_deg", (-360, 360), what + ".yaw_deg", d["yaw_deg"])
-        d["rgb"] = _rgb(rng, d["color"])
-        dis.append(d)
-        dxy.append(g.get("xy_mm"))
+    dis, dxy = _build_distractors(rng, spec.get("distractors"))
     items = [
         dict(
             name="the stand",
@@ -1532,6 +1601,24 @@ def _ood(rng, key):
     return _u(rng, OOD[key][int(rng.integers(len(OOD[key])))])
 
 
+def _ood_sizes(rng, ood):
+    """The stand's and the cylinder's sizes that fit each other -> ({size: outside its training
+    range?}, {size: mm}). With `ood`, each is outside with p = 0.6, one of the cylinder's and one of
+    the stick's at least."""
+    T = TRAIN
+    for _ in range(100):
+        o = {
+            k: ood and rng.random() < 0.6
+            for k in ("stick_d", "stick_h", "board", "board_t", "cyl_d", "cyl_h")
+        }
+        if ood and not ((o["cyl_d"] or o["cyl_h"]) and (o["stick_d"] or o["stick_h"])):
+            continue
+        z = {k: (_ood(rng, k) if o[k] else _u(rng, T[k])) for k in o}
+        if z["cyl_d"] >= z["stick_d"] + CLEARANCE + 2 * WALL and z["stick_h"] >= 0.7 * z["cyl_h"]:
+            return o, z
+    raise RuntimeError("no sizes found")
+
+
 def sample_ood(seed):
     """A scene with some aspects outside the training limits (scene["ood"] names them: sizes,
     colours, distractors, density, and one placement of OOD_PLACES)."""
@@ -1544,18 +1631,7 @@ def sample_ood(seed):
     if rng.random() < 0.4:
         which.append("density")
     place = str(rng.choice(OOD_PLACES)) if "place" in which else None
-    for _ in range(100):  # the sizes: each outside its training range with p = 0.6
-        o = {
-            k: "sizes" in which and rng.random() < 0.6
-            for k in ("stick_d", "stick_h", "board", "board_t", "cyl_d", "cyl_h")
-        }
-        if "sizes" in which and not ((o["cyl_d"] or o["cyl_h"]) and (o["stick_d"] or o["stick_h"])):
-            continue
-        z = {k: (_ood(rng, k) if o[k] else _u(rng, T[k])) for k in o}
-        if z["cyl_d"] >= z["stick_d"] + CLEARANCE + 2 * WALL and z["stick_h"] >= 0.7 * z["cyl_h"]:
-            break
-    else:
-        raise RuntimeError("no sizes found")
+    o, z = _ood_sizes(rng, "sizes" in which)
     side2 = _ood(rng, "board") if o["board"] else _u(rng, T["board"], 1)
     names = list(OOD_COLOURS) if "colours" in which else list(COLOURS)
     dens = (

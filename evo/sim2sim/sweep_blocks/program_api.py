@@ -161,7 +161,6 @@ class X5Robot:
         self.frng = np.random.default_rng(1)
         self.q_cmd = {a: np.zeros(6) for a in ARMS}
         self.g_cmd = {a: 1.0 for a in ARMS}  # (RoboDojo's gripper value: 1 = open)
-        self.last_curved = False
         self.links = {
             a: [link for link in env.robot.get_links() if link.name.startswith(s + "_link")]
             for a, s in ARMS.items()

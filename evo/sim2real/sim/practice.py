@@ -25,7 +25,6 @@ the simulation's TRUE state (robot.truth(), robot.judge(); both give None otherw
 from __future__ import annotations
 
 import argparse
-import ast
 import contextlib
 import glob
 import io
@@ -47,81 +46,19 @@ from pathlib import Path
 import numpy as np
 
 from evo import config
+from evo.program_check import IMPORTS, check_program
 
 from . import scenes
 from .api import TimeUp
 from .core import ARMS
 from .tasks import TASKS, Episode
 
-IMPORTS = (
-    "math",
-    "numpy",
-    "scipy",
-    "cv2",
-    "itertools",
-    "functools",
-    "collections",
-    "dataclasses",
-    "typing",
-    "heapq",
-    "bisect",
-    "statistics",
-    "random",
-    "time",
-    "copy",
-    "enum",
-    "operator",
-    "numbers",
-    "abc",
-    "__future__",
-)
-_NAMES = {
-    "eval",
-    "exec",
-    "compile",
-    "open",
-    "__import__",
-    "input",
-    "breakpoint",
-    "globals",
-    "locals",
-    "vars",
-    "exit",
-    "quit",
-    "memoryview",
-    "__builtins__",
-    "getattr",
-    "setattr",
-    "delattr",
-}
-_ATTRS = {
-    "save",
-    "savez",
-    "savez_compressed",
-    "savetxt",
-    "load",
-    "loadtxt",
-    "genfromtxt",
-    "fromfile",
-    "tofile",
-    "memmap",
-    "imread",
-    "imwrite",
-    "imshow",
-    "waitKey",
-    "VideoCapture",
-    "VideoWriter",
-    "FileStorage",
-    "ctypeslib",
-    "DataSource",
-}
 RULES = (
     "Imports: only "
     + ", ".join(i for i in IMPORTS if i != "__future__")
-    + " (and their submodules). No eval, exec, "
-    "open, getattr or file access (numpy's and OpenCV's file functions included), and no "
-    "attribute whose name "
-    "starts with an underscore except on self."
+    + " (and their submodules). No eval, exec, open, getattr or file access (numpy's and OpenCV's "
+    "file functions included), and no attribute whose name starts with an underscore except on "
+    "self."
 )
 SHOWN = 12  # images of robot.show kept per episode
 WALL_S = 1500.0  # an episode's process is stopped after this
@@ -141,54 +78,10 @@ def check_world(code):
     return check_program(code, needs=WORLD_FUNCTIONS)
 
 
-def check_program(code, needs=None):
-    """-> the reasons this program is not run (none: []): it must parse, define run(robot, task) and
-    keep RULES. needs: a world's code instead (check_world): one of these functions."""
-    try:
-        tree = ast.parse(code)
-    except SyntaxError as e:
-        return [f"line {e.lineno}: syntax error: {e.msg}"]
-    bad = []
-    if needs:
-        has = {n.name for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in needs}
-        if not has:
-            bad.append(
-                "it defines none of scene(scene, rng), robot(robot, rng, kit), goal(scene, rng) "
-                "and success(state)"
-            )
-        if ("goal" in has) != ("success" in has):
-            bad.append(
-                "goal(scene, rng) and success(state) come together: a task of the world's own has "
-                "its text and its check"
-            )
-    elif not any(isinstance(n, ast.FunctionDef) and n.name == "run" for n in tree.body):
-        bad.append("it does not define run(robot, task)")
-    for n in ast.walk(tree):
-        at = f"line {getattr(n, 'lineno', '?')}: "
-        if isinstance(n, (ast.Import, ast.ImportFrom)):
-            mods = [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module or ""]
-            if isinstance(n, ast.ImportFrom) and n.level:
-                bad.append(at + "relative import")
-            bad += [at + f"import of {m}" for m in mods if m.split(".")[0] not in IMPORTS]
-        elif isinstance(n, ast.Name) and n.id in _NAMES:
-            bad.append(at + f"{n.id} is not allowed")
-        elif isinstance(n, ast.Attribute):
-            own = isinstance(n.value, ast.Name) and n.value.id in ("self", "cls")
-            if n.attr in _ATTRS or (n.attr.startswith("_") and not own and n.attr != "__init__"):
-                bad.append(at + f".{n.attr} is not allowed")
-        elif (
-            isinstance(n, ast.Constant)
-            and isinstance(n.value, str)
-            and re.fullmatch(r"__\w+__", n.value)
-        ):
-            bad.append(at + f"the string {n.value!r} is not allowed")
-    return bad[:12]
-
-
 # ------------------------------------------------------------------ inside the sandbox: one episode
 def truth(ep):
     """The TRUE positions (mm) of the episode's objects: each object's reference point (the
-    cylinder's and the bottle's: the centre of the bottom), the stick's top, the bottle's cap."""
+    cylinder's: the centre of the bottom), a world's own bodies and joints, the stick's top."""
     S = ep.S
     out = {n: _mm(S.object_pose(n)[0]) for n in ep.layout}
     if ep.scene.get("mjcf"):  # (a world's own bodies and joints)
@@ -613,6 +506,69 @@ def _world(path, scene, seed, log):
             return None, scene, f"{type(e).__name__}: {str(e)[:300]}"
 
 
+def _world_goal(wns, ep, seed, log):
+    """A world's own task text, from its goal(scene, rng) -> (the text, why the world cannot be used
+    or None). Its prints and its traceback go to the episode's log."""
+    text = ep.text
+    with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
+        try:
+            text = wns["goal"](
+                json.loads(json.dumps(scene_shown(ep.scene))),
+                np.random.default_rng([int(seed), 79]),
+            )
+            if not isinstance(text, str) or not text.strip() or len(text) > GOAL_CHARS:
+                raise ValueError(
+                    f"goal(scene, rng) returns the task's text (at most {GOAL_CHARS} characters)"
+                )
+            log.write("# the world's own task: " + " ".join(text.split()) + "\n")
+        except (Exception, SystemExit) as e:
+            traceback.print_exc(limit=-6)
+            return text, f"its goal() failed ({type(e).__name__}: {str(e)[:200]})"
+    return text, None
+
+
+def _world_robot(wns, robot, seed):
+    """The robot the program gets: what a world's robot(robot, rng, kit) makes of the simulation's
+    (_WorldError: it failed)."""
+    try:
+        given = wns["robot"](
+            robot,
+            np.random.default_rng([int(seed), 78]),
+            WorldKit,
+        )
+        if given is None or not all(hasattr(given, n) for n in ("look", "state", "move", "time_s")):
+            raise ValueError(
+                "a world's robot(robot, rng, kit) returns the robot the program gets (a kit.Robot)"
+            )
+        return given
+    except (Exception, SystemExit) as e:
+        traceback.print_exc(limit=-6)
+        raise _WorldError(f"world: its robot() failed ({type(e).__name__}: {str(e)[:200]})")
+
+
+def _run_program(code, robot, text, wns, seed, log):
+    """The program's run(robot, text), with the robot of the world if it has one -> how it ended.
+    Its prints and its traceback go to the episode's log."""
+    linecache.cache["program.py"] = (len(code), None, code.splitlines(True), "program.py")
+    with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
+        try:
+            given = robot
+            if wns is not None and "robot" in wns:
+                given = _world_robot(wns, robot, seed)
+            ns = {"__name__": "program"}
+            exec(compile(code, "program.py", "exec"), ns)
+            ns["run"](given, text)
+            return "returned"
+        except _WorldError as e:
+            return str(e)
+        except TimeUp as e:
+            return f"time: {e}"
+        # the program's own failure: the scene is judged as it is
+        except (Exception, SystemExit) as e:
+            traceback.print_exc(limit=-6)
+            return f"error: {type(e).__name__}: {str(e)[:200]}"
+
+
 def episode(
     task,
     seed,
@@ -638,20 +594,24 @@ def episode(
     t0 = time.time()
     if scene is not None and not isinstance(scene, dict):
         scene = json.loads(Path(scene).read_text())
+
+    def build(scene):
+        return Episode(
+            task,
+            seed=seed,
+            sensors=sensors,
+            record=video,
+            time_limit_s=time_limit_s,
+            segmenter=SocketSegmenter(seg_socket) if seg_socket else None,
+            scene=scene,
+        )
+
     with open(out / "output.txt", "w", buffering=1) as log:
         wns, w_why = None, None
         if world:
             wns, scene, w_why = _world(world, scene, seed, log)
         try:
-            ep = Episode(
-                task,
-                seed=seed,
-                sensors=sensors,
-                record=video,
-                time_limit_s=time_limit_s,
-                segmenter=SocketSegmenter(seg_socket) if seg_socket else None,
-                scene=scene,
-            )
+            ep = build(scene)
         except Exception as e:  # a world's scene the simulation cannot build
             if not world or w_why:
                 raise
@@ -659,20 +619,9 @@ def episode(
                 f"# the world's scene could not be built: {type(e).__name__}: {str(e)[:500]}\n"
             )
             w_why = f"its scene could not be built ({type(e).__name__}: {str(e)[:200]})"
-            scene = (
-                json.loads(Path(out / "scene.json").read_text())
-                if (out / "scene.json").exists()
-                else None
-            )
-            ep = Episode(
-                task,
-                seed=seed,
-                sensors=sensors,
-                record=video,
-                time_limit_s=time_limit_s,
-                segmenter=SocketSegmenter(seg_socket) if seg_socket else None,
-                scene=scene,
-            )
+            # (the episode's scene as it was given: the host keeps it in out/scene.json)
+            given = out / "scene.json"
+            ep = build(json.loads(given.read_text()) if given.exists() else None)
         start = truth(ep)
         bad = check_program(code)
         # (a world's own task: its text and its check)
@@ -684,60 +633,14 @@ def episode(
         )
         text = ep.text
         if own:
-            with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
-                try:
-                    text = wns["goal"](
-                        json.loads(json.dumps(scene_shown(ep.scene))),
-                        np.random.default_rng([int(seed), 79]),
-                    )
-                    if not isinstance(text, str) or not text.strip() or len(text) > GOAL_CHARS:
-                        raise ValueError(
-                            f"goal(scene, rng) returns the task's text (at most {GOAL_CHARS} "
-                            "characters)"
-                        )
-                    log.write("# the world's own task: " + " ".join(text.split()) + "\n")
-                except (Exception, SystemExit) as e:
-                    traceback.print_exc(limit=-6)
-                    w_why = f"its goal() failed ({type(e).__name__}: {str(e)[:200]})"
+            text, w_why = _world_goal(wns, ep, seed, log)
         robot = ProgramRobot(ep, out, log if trace else None, practice=practice, judge=check)
         if w_why:
             how = "world: " + w_why
         elif bad:
             how = "refused: " + "; ".join(bad)
         else:
-            linecache.cache["program.py"] = (len(code), None, code.splitlines(True), "program.py")
-            with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
-                try:
-                    given = robot
-                    if wns is not None and "robot" in wns:
-                        try:
-                            given = wns["robot"](
-                                robot, np.random.default_rng([int(seed), 78]), WorldKit
-                            )
-                            if given is None or not all(
-                                hasattr(given, n) for n in ("look", "state", "move", "time_s")
-                            ):
-                                raise ValueError(
-                                    "a world's robot(robot, rng, kit) returns the robot the "
-                                    "program gets (a kit.Robot)"
-                                )
-                        except (Exception, SystemExit) as e:
-                            traceback.print_exc(limit=-6)
-                            raise _WorldError(
-                                f"world: its robot() failed ({type(e).__name__}: {str(e)[:200]})"
-                            )
-                    ns = {"__name__": "program"}
-                    exec(compile(code, "program.py", "exec"), ns)
-                    ns["run"](given, text)
-                    how = "returned"
-                except _WorldError as e:
-                    how = str(e)
-                except TimeUp as e:
-                    how = f"time: {e}"
-                # the program's own failure: the scene is judged as it is
-                except (Exception, SystemExit) as e:
-                    traceback.print_exc(limit=-6)
-                    how = f"error: {type(e).__name__}: {str(e)[:200]}"
+            how = _run_program(code, robot, text, wns, seed, log)
         sim = ep.finish()  # (1 s at rest, then the simulator's judge)
         mine = None
         if own:  # the world's own check, on the scene at rest

@@ -24,17 +24,14 @@ pushed in with a closed gripper, an arm or the pan itself, the brush unused.
 
 Strict reading, version "strict-1" (verdict() below), applied to an episode judge 1 called a
 success:
-  1. HELD the simulation runs on for SETTLE_S with the robot commanded to stay where it is; judge
-     1's conditions must
-            hold at every action of that interval;
-  2. RESTS at its end every cube moves slower than REST_MM_S and its lowest face is between
-     REST_LOW_MM and
-            REST_HIGH_MM above the table (on the pan's floor, ramp or ridge; not on the table, not
-            on top of something);
-  3. SWEPT before the success no cube was pushed by the robot itself: no link of either arm pressed
-     on a cube with
-            more than PUSH_N for PUSH_ACTIONS actions running (a brush in the gripper pressing on a
-            cube is not that).
+  1. HELD   the simulation runs on for SETTLE_S with the robot commanded to stay where it is;
+            judge 1's conditions must hold at every action of that interval;
+  2. RESTS  at its end every cube moves slower than REST_MM_S and its lowest face is between
+            REST_LOW_MM and REST_HIGH_MM above the table (on the pan's floor, ramp or ridge; not on
+            the table, not on top of something);
+  3. SWEPT  before the success no cube was pushed by the robot itself: no link of either arm
+            pressed on a cube with more than PUSH_N for PUSH_ACTIONS actions running (a brush in the
+            gripper pressing on a cube is not that).
 Each can only say of a judge-1 success that it does not also meet a further condition; it needs the
 episode to be simulated again with its contacts recorded (record() below; on the scenes tested, the
 target replays exactly). Clause 3 as written also counts a brief contact of the fingers that hold
@@ -128,7 +125,7 @@ def record(layout, program, out, task_text, segmenter=True):
 
     import numpy as np
 
-    from evo.sim2sim import api
+    from evo.program_check import check_program
     from evo.sim2sim.boxed.host import run_program
     from evo.sim2sim.sweep_blocks import env as E
     from evo.sim2sim.sweep_blocks.looks import SweepBlocks
@@ -176,7 +173,7 @@ def record(layout, program, out, task_text, segmenter=True):
     t0 = time.time()
     with open(out / "output.txt", "w", buffering=1) as log:
         given, counts = program_robot(robot, out, trace=log, truth=None)
-        how = "refused" if api.check_program(code) else run_program(code, given, task_text, log)
+        how = "refused" if check_program(code) else run_program(code, given, task_text, log)
     info = env.info()
     v1 = bool(env.success or info["success"])
     steps = env.steps

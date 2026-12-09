@@ -20,8 +20,6 @@ import shutil
 import time
 from pathlib import Path
 
-import numpy as np
-
 
 def public_log(text):
     """An episode's log without what only the evaluator knows."""
@@ -37,9 +35,27 @@ def public_log(text):
     return "\n".join(out) + "\n"
 
 
+def publish(out, pub, res):
+    """An episode's PUBLIC payload, but for its videos and frames, from its private record."""
+    pub.mkdir(parents=True, exist_ok=True)
+    ep = dict(
+        success=res["success"],
+        ended=res["ended"],
+        robot_s=res["robot_s"],
+        wall_s=res["wall_s"],
+        commands=res["commands"],
+        segmentation_calls=res["segment_calls"],
+    )
+    (pub / "episode.json").write_text(json.dumps(ep, indent=1))
+    (pub / "output.txt").write_text(public_log((out / "output.txt").read_text(errors="replace")))
+    if (out / "shown").is_dir():
+        shutil.copytree(out / "shown", pub / "shown", dirs_exist_ok=True)
+
+
 def episode(layout, program, out, task_text, public=None, segmenter=True, run_id=None):
-    from evo.sim2sim import api
-    from evo.sim2sim.boxed.host import run_program as RUN_PROGRAM
+    from evo.program_check import check_program
+    from evo.sim2sim import media, provenance
+    from evo.sim2sim.boxed.host import run_program
     from evo.sim2sim.sweep_blocks.env import SweepBlocks
     from evo.sim2sim.sweep_blocks.program_api import TABLE_Z, X5Robot, program_robot
 
@@ -53,34 +69,15 @@ def episode(layout, program, out, task_text, public=None, segmenter=True, run_id
         from evo.sim2sim.seg import Segmenter
 
         seg = Segmenter()
-        if not seg.alive():
-            raise RuntimeError(f"the SAM3 text service does not answer at {seg.url}")
-    from evo.sim2sim import media
-
+        seg.require()
     rec = media.Recorder()
-
-    def head():
-        U = env.U
-        U.scene.update_render(update_sensors=True, update_human_render_cameras=False)
-        s = U._sensors["head"]
-        s.capture()
-        col = s.camera.get_picture("Color")
-        pos = s.camera.get_picture("Position")
-        col = (col[0] if isinstance(col, (list, tuple)) else col).cpu().numpy()
-        pos = (pos[0] if isinstance(pos, (list, tuple)) else pos).cpu().numpy()
-        col = col[0] if col.ndim == 4 else col
-        pos = pos[0] if pos.ndim == 4 else pos
-        z = (-pos[..., 2]).astype(np.float64) * 1000.0
-        return np.ascontiguousarray(
-            (np.clip(col[..., :3], 0, 1) * 255 + 0.5).astype(np.uint8)
-        ), np.where((z > 5) & (z < 9000), z, np.nan)
 
     def on_step():
         t = env.steps * 0.04
         if env.steps % media.OVER_EVERY == 0:
             rec.add_overview(t, env.image("overview"))
         if env.steps % media.HEAD_EVERY == 0:
-            rec.add_head(t, *head())
+            rec.add_head(t, *env.image_depth("head"))
 
     robot = X5Robot(env, segmenter=seg, on_step=on_step)
 
@@ -91,16 +88,16 @@ def episode(layout, program, out, task_text, public=None, segmenter=True, run_id
         }
 
     rec.add_overview(0.0, env.image("overview"))
-    rec.add_head(0.0, *head())
+    rec.add_head(0.0, *env.image_depth("head"))
     with open(out / "output.txt", "w", buffering=1) as log:
         log.write("# the target environment\n")
         given, counts = program_robot(robot, out, trace=log, truth=truth)
-        bad = api.check_program(code)
+        bad = check_program(code)
         if bad:
             how = "refused: " + "; ".join(bad)
         else:
             with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
-                how = RUN_PROGRAM(code, given, task_text, log)  # (in the sandbox: boxed/)
+                how = run_program(code, given, task_text, log)  # (in the sandbox: boxed/)
         info = env.info()
         success = bool(env.success or info["success"])
         log.write(
@@ -108,7 +105,7 @@ def episode(layout, program, out, task_text, public=None, segmenter=True, run_id
             f"at the end (mm): {json.dumps(truth())}\n"
         )
     rec.add_overview(env.steps * 0.04, env.image("overview"))
-    rec.add_head(env.steps * 0.04, *head())
+    rec.add_head(env.steps * 0.04, *env.image_depth("head"))
     res = dict(
         layout=str(layout),
         simulator="maniskill (target)",
@@ -124,28 +121,11 @@ def episode(layout, program, out, task_text, public=None, segmenter=True, run_id
         check=info,
         wall_s=round(time.time() - t0, 1),
     )
-    from evo.sim2sim import provenance
-
     res["provenance"] = provenance.stamp(run_id, program, layout, started=round(t0, 1))
     (out / "result.json").write_text(json.dumps(res, indent=1))
     env.close()
     if public:
-        pub = Path(public)
-        pub.mkdir(parents=True, exist_ok=True)
-        ep = dict(
-            success=success,
-            ended=how,
-            robot_s=res["robot_s"],
-            wall_s=res["wall_s"],
-            commands=res["commands"],
-            segmentation_calls=res["segment_calls"],
-        )
-        (pub / "episode.json").write_text(json.dumps(ep, indent=1))
-        (pub / "output.txt").write_text(
-            public_log((out / "output.txt").read_text(errors="replace"))
-        )
-        if (out / "shown").is_dir():
-            shutil.copytree(out / "shown", pub / "shown", dirs_exist_ok=True)
+        publish(out, Path(public), res)
     rec.save(*([out] + ([Path(public)] if public else [])))
     return res
 

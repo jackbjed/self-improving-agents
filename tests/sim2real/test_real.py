@@ -1,7 +1,7 @@
 """The physical execution path without the robot: the task settings, the operator's verdict rule,
-the rig's safety limits, and a whole episode on the simulated rig (the episode server's sim backend,
-the program's host in the sandbox, a world's scene and check), then the feedback pack's refusal of a
-run that is not the robot's."""
+the rig's safety limits, and whole episodes on the simulated rig (the episode server's sim backend,
+the program's host in the sandbox, a world's scene and check): one that returns, then the feedback
+pack's refusal of a run that is not the robot's, and one that the fourth safety stop ends."""
 
 import json
 from pathlib import Path
@@ -21,6 +21,12 @@ PROGRAM = """def run(robot, task):
         print("move", y, r["done"], r["why"])
     robot.move("left", (-300, 290, 200), (0, 0, -1), (0, 1, 0))
     robot.home("left")
+"""
+PUSHES = """def run(robot, task):
+    for k in range(1, 6):
+        robot.move("left", (-300, 40, 28), (0, 0, -1), (0, 1, 0))
+        r = robot.move("left", (-300, 290, 28), (0, 0, -1), (0, 1, 0))
+        print("push", k, r["done"], r["moved"], r["why"])
 """
 
 
@@ -142,14 +148,13 @@ def test_rig_limits_refuse_unsafe_trajectories():
     assert lim.check_traj(np.array([0.0, 1.0]), np.array([q, q]), q + 0.2)
 
 
-@pytest.mark.gpu
-@pytest.mark.sam3
-@pytest.mark.lab
-def test_episode_on_the_simulated_rig(tmp_path):
+def rehearse(tmp_path, program, tag, *options):
+    """One episode of the program on the simulated rig, in the fixture world as a session's task
+    world -> (the run's directory, its result, the program's output)."""
     session = tmp_path / "session"
     (session / "worlds").mkdir(parents=True)
     (session / "worlds" / "w00.py").write_text(WORLD)
-    (session / "program.py").write_text(PROGRAM)
+    (session / "program.py").write_text(program)
     (session / "result.json").write_text(json.dumps(dict(task_world=0)))
     run.main(
         [
@@ -167,12 +172,20 @@ def test_episode_on_the_simulated_rig(tmp_path):
             "--out-root",
             str(tmp_path / "runs"),
             "--tag",
-            "push",
+            tag,
+            *options,
         ]
     )
     d = next((tmp_path / "runs").iterdir())
     r = json.loads((d / "result.json").read_text())
-    text = (d / "program" / "output.txt").read_text()
+    return d, r, (d / "program" / "output.txt").read_text()
+
+
+@pytest.mark.gpu
+@pytest.mark.sam3
+@pytest.mark.lab
+def test_episode_on_the_simulated_rig(tmp_path):
+    d, r, text = rehearse(tmp_path, PROGRAM, "push")
     assert r["backend"] == "sim" and r["program_result"]["ended"] == "returned"
     assert "refused: the tool point may not go below 10 mm above the table" in text
     assert "# task: Push the red block" in text  # (the world's own task text)
@@ -192,3 +205,20 @@ def test_episode_on_the_simulated_rig(tmp_path):
     with pytest.raises(SystemExit, match="not a live episode on the robot"):
         feedback.build(tmp_path / "pack" / "manifest.json")
     assert not any(Path(tmp_path / "pack").glob("R1/episode.json"))
+
+
+@pytest.mark.gpu
+@pytest.mark.sam3
+@pytest.mark.lab
+def test_the_fourth_safety_stop_ends_the_episode(tmp_path):
+    """A move that ends in the arm server's safety stop answers "SAFETY STOP: ..." and the program
+    goes on; max_stops=3 of them are allowed, and the fourth ends the episode. (The simulated rig's
+    server is told to stop at 6 N, so that every push against the block ends in a safety stop.)"""
+    d, r, text = rehearse(tmp_path, PUSHES, "stops", "--sim-force-abort", "6")
+    for k in (1, 2, 3):
+        assert f"push {k} False True SAFETY STOP: " in text
+    assert "push 4" not in text
+    assert "EPISODE ENDS: 4 safety stops of the arm server" in text
+    result = r["program_result"]
+    assert result["safety_stops"] == 4
+    assert result["ended"].startswith("ended: 4 safety stops of the arm server")

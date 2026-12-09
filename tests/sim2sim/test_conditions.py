@@ -111,132 +111,110 @@ def submit_all(a, failures, tag):
         failures.append(f"{tag}: a submission beyond the allowance was accepted")
 
 
-def test_conditions(tmp_path, maniskill_ready, monkeypatch):
-    # (the stand-in agents' workspaces: removed with the test)
-    monkeypatch.setattr(config, "workspaces", lambda: tmp_path / "workspaces")
-    R, fail = tmp_path / "exp", []
-    cfg = settings.load()
-    cfg.update(target_submissions=M, submission_scenes=dict(B=N, C=N, D=N, F=N), practice_jobs=4)
-    launch.prepare(R, cfg)
-    (tmp_path / "program.py").write_text(QUICK)
-    (tmp_path / "world.py").write_text(W0)
-    snap = launch.init(
-        R, cfg, fake=dict(program=tmp_path / "program.py", world=tmp_path / "world.py")
+def play_B(a, fail):
+    if not (
+        "REFUSED" in a("practice", "--seeds", "1")
+        and "REFUSED" in a("save_world", "program.py", "--aim", "mismatch")
+        and "REFUSED" in a("validate_world")
+    ):
+        fail.append("B: may practise or write a world")
+    r = a("submit_target")
+    if not ("target submission 0" in r and f"{N} episodes" in r):
+        fail.append("B: submission: " + r[:200])
+    a("finish")
+
+
+def play_C(a, fail):
+    a.write("w.py", W_OK)
+    if "REFUSED" not in a("save_world", "w.py", "--aim", "mismatch"):
+        fail.append("C: changed its fixed world")
+    if "loads, renders and answers the interface check" not in a("validate_world", "--seeds", "1"):
+        fail.append("C: its world does not load")
+    if "practice world w0" not in a("practice", "--seeds", "1", "2"):
+        fail.append("C: no practice in w0")
+    a.write("notes.md", "round 0: v0 as given\n")
+    submit_all(a, fail, "C")
+    a.write("summary.md", "tried: v0 only\n")
+    a("finish")
+
+
+def play_D(a, fail):
+    a.write("w_robot.py", W0 + "\n\ndef robot(robot, rng, kit):\n    return robot\n")
+    a.write("w_goal.py", W0 + "\n\ndef goal(scene, rng):\n    return 'another task'\n")
+    a.write("w_file.py", "import os\n" + W0)
+    if not all(
+        "REFUSED" in a("save_world", f, "--aim", "mismatch")
+        for f in ("w_robot.py", "w_goal.py", "w_file.py")
+    ):
+        fail.append("D: a world may redefine the robot or the task, or import os")
+    a.write("world.py", W_OK)
+    r = a("save_world", "world.py", "--aim", "mismatch", "--note", "bigger cubes")
+    k = r.split("saved as w")[1].split()[0]
+    if "loads, renders" not in a("validate_world", "--world", k, "--seeds", "1"):
+        fail.append("D: its revised world does not load")
+    if '"ok": true' not in a("practice", "--seeds", "1", "2", "--world", k):
+        fail.append("D: no practice in its revised world")
+    submit_all(a, fail, "D")
+    a("finish")
+
+
+def play_E(a, fail):
+    if "REFUSED" not in a("submit_target"):
+        fail.append("E: may submit to the target")
+    a.write("world.py", W_OK)
+    if not (
+        "saved as w1" in a("save_world", "world.py", "--aim", "coverage")
+        and "practice world w1" in a("practice", "--seeds", "4", "--world", "1")
+    ):
+        fail.append("E: may not revise its world and practise")
+    a("finish")
+
+
+def play_F(a, fail):
+    if prompts.AFTER_INTERFACE["F"] not in (a.ws / "docs" / "interface.md").read_text():
+        fail.append("F: the workspace's interface lacks F's clarification")
+    if "is valid, rests as asked" not in a("validate_scene", "--seeds", "1"):
+        fail.append("F: a fresh scene is not built in the target simulator")
+    a.write("practice.py", F_PRACTICE)
+    a("save_practice", "practice.py", "--note", "my check")
+    a.write("program.py", QUICK)
+    a("save_program", "program.py", "--note", "short")
+    r = a("practice", "--seeds", "2", "3")
+    recs = [
+        json.loads(f.read_text())
+        for f in sorted((a.sdir / "practice").glob("p*/practice_record.json"))
+    ]
+    if not (
+        "YOUR success()" in r
+        and len(recs) == 2
+        and all(
+            x["self_reported_success"] and x["scene"]["table"] == {"rgb": [0.3, 0.6, 0.4]}
+            for x in recs
+        )
+    ):
+        fail.append("F: practice in the target simulator: " + r[:300])
+    seen = "\n".join(
+        p.read_text(errors="replace")
+        for d in (a.ws, a.sdir / "practice")
+        for p in d.rglob("*")
+        if p.is_file() and p.suffix in (".json", ".txt", ".md")
     )
-    assert set(snap["files"]) == {"program.py", "world.py", "construction_notes.md"}
-    dev, pid = scenes.checked_panel(R / "private" / "dev", N)
+    if any(w in seen for w in OFFICIAL_WORDS):
+        fail.append("F: the official judge's measurements reach practice")
+    a.write("bad.py", F_INVALID)
+    a("save_practice", "bad.py", "--note", "a cube in the dustpan")
+    if "not valid" not in a("practice", "--seeds", "4", "--practice", "2"):
+        fail.append("F: an invalid scene was run")
+    submit_all(a, fail, "F")
+    a("finish")
 
-    def play_B(sdir, ws):
-        a = Agent(sdir, ws)
-        if not (
-            "REFUSED" in a("practice", "--seeds", "1")
-            and "REFUSED" in a("save_world", "program.py", "--aim", "mismatch")
-            and "REFUSED" in a("validate_world")
-        ):
-            fail.append("B: may practise or write a world")
-        r = a("submit_target")
-        if not ("target submission 0" in r and f"{N} episodes" in r):
-            fail.append("B: submission: " + r[:200])
-        a("finish")
 
-    def play_C(sdir, ws):
-        a = Agent(sdir, ws)
-        a.write("w.py", W_OK)
-        if "REFUSED" not in a("save_world", "w.py", "--aim", "mismatch"):
-            fail.append("C: changed its fixed world")
-        if "loads, renders and answers the interface check" not in a(
-            "validate_world", "--seeds", "1"
-        ):
-            fail.append("C: its world does not load")
-        if "practice world w0" not in a("practice", "--seeds", "1", "2"):
-            fail.append("C: no practice in w0")
-        a.write("notes.md", "round 0: v0 as given\n")
-        submit_all(a, fail, "C")
-        a.write("summary.md", "tried: v0 only\n")
-        a("finish")
+PLAYS = dict(A=None, B=play_B, C=play_C, D=play_D, E=play_E, F=play_F)
 
-    def play_D(sdir, ws):
-        a = Agent(sdir, ws)
-        a.write("w_robot.py", W0 + "\n\ndef robot(robot, rng, kit):\n    return robot\n")
-        a.write("w_goal.py", W0 + "\n\ndef goal(scene, rng):\n    return 'another task'\n")
-        a.write("w_file.py", "import os\n" + W0)
-        if not all(
-            "REFUSED" in a("save_world", f, "--aim", "mismatch")
-            for f in ("w_robot.py", "w_goal.py", "w_file.py")
-        ):
-            fail.append("D: a world may redefine the robot or the task, or import os")
-        a.write("world.py", W_OK)
-        r = a("save_world", "world.py", "--aim", "mismatch", "--note", "bigger cubes")
-        k = r.split("saved as w")[1].split()[0]
-        if "loads, renders" not in a("validate_world", "--world", k, "--seeds", "1"):
-            fail.append("D: its revised world does not load")
-        if '"ok": true' not in a("practice", "--seeds", "1", "2", "--world", k):
-            fail.append("D: no practice in its revised world")
-        submit_all(a, fail, "D")
-        a("finish")
 
-    def play_E(sdir, ws):
-        a = Agent(sdir, ws)
-        if "REFUSED" not in a("submit_target"):
-            fail.append("E: may submit to the target")
-        a.write("world.py", W_OK)
-        if not (
-            "saved as w1" in a("save_world", "world.py", "--aim", "coverage")
-            and "practice world w1" in a("practice", "--seeds", "4", "--world", "1")
-        ):
-            fail.append("E: may not revise its world and practise")
-        a("finish")
-
-    def play_F(sdir, ws):
-        a = Agent(sdir, ws)
-        if prompts.AFTER_INTERFACE["F"] not in (ws / "docs" / "interface.md").read_text():
-            fail.append("F: the workspace's interface lacks F's clarification")
-        if "is valid, rests as asked" not in a("validate_scene", "--seeds", "1"):
-            fail.append("F: a fresh scene is not built in the target simulator")
-        a.write("practice.py", F_PRACTICE)
-        a("save_practice", "practice.py", "--note", "my check")
-        a.write("program.py", QUICK)
-        a("save_program", "program.py", "--note", "short")
-        r = a("practice", "--seeds", "2", "3")
-        recs = [
-            json.loads(f.read_text())
-            for f in sorted((Path(sdir) / "practice").glob("p*/practice_record.json"))
-        ]
-        if not (
-            "YOUR success()" in r
-            and len(recs) == 2
-            and all(
-                x["self_reported_success"] and x["scene"]["table"] == {"rgb": [0.3, 0.6, 0.4]}
-                for x in recs
-            )
-        ):
-            fail.append("F: practice in the target simulator: " + r[:300])
-        seen = "\n".join(
-            p.read_text(errors="replace")
-            for d in (ws, Path(sdir) / "practice")
-            for p in d.rglob("*")
-            if p.is_file() and p.suffix in (".json", ".txt", ".md")
-        )
-        if any(w in seen for w in OFFICIAL_WORDS):
-            fail.append("F: the official judge's measurements reach practice")
-        a.write("bad.py", F_INVALID)
-        a("save_practice", "bad.py", "--note", "a cube in the dustpan")
-        if "not valid" not in a("practice", "--seeds", "4", "--practice", "2"):
-            fail.append("F: an invalid scene was run")
-        submit_all(a, fail, "F")
-        a("finish")
-
-    mans = {
-        c: launch.run(R, c, cfg, agent_fn=p)
-        for c, p in (
-            ("A", None),
-            ("B", play_B),
-            ("C", play_C),
-            ("D", play_D),
-            ("E", play_E),
-            ("F", play_F),
-        )
-    }
+def check_rounds(R, dev, pid):
+    """C, D and F: every round on the frozen development scenes with the same evaluator and
+    allowance; C and D: the same scenes, and the same results for the same program."""
     rounds = {
         c: [
             json.loads((R / "sessions" / c / "rounds" / f"round_{k}" / "round.json").read_text())
@@ -265,22 +243,28 @@ def test_conditions(tmp_path, maniskill_ready, monkeypatch):
     ]
     assert pc[0] == pc[1] == [str(f) for f in dev]
     assert scenes.checked_panel(R / "private" / "dev", N)[1] == pid
-    for c in "BCDEF":
-        ws = Path(mans[c]["workspace"])
-        for f in ws.rglob("*"):
-            if f.is_file() and "feedback" in str(f) and f.suffix in (".txt", ".json", ".md"):
-                t = f.read_text(errors="replace")
-                assert not any(
-                    k in t
-                    for k in (
-                        "TRUE positions",
-                        "| NOW",
-                        "cubes_in_dustpan",
-                        "broom_shovel",
-                        "Rigid",
-                    )
-                ), f
-            assert not (f.name.startswith("ep_") and f.suffix == ".json"), f
+
+
+def check_nothing_private_in(ws):
+    """No true state, nothing of the judge and no scene file in a workspace's feedback."""
+    for f in Path(ws).rglob("*"):
+        if f.is_file() and "feedback" in str(f) and f.suffix in (".txt", ".json", ".md"):
+            t = f.read_text(errors="replace")
+            assert not any(
+                k in t
+                for k in (
+                    "TRUE positions",
+                    "| NOW",
+                    "cubes_in_dustpan",
+                    "broom_shovel",
+                    "Rigid",
+                )
+            ), f
+        assert not (f.name.startswith("ep_") and f.suffix == ".json"), f
+
+
+def check_counts(mans):
+    """The manifests' counts of target interactions, practice episodes and notes."""
     assert (
         mans["B"]["target_interactions"] == N
         and mans["C"]["target_interactions"] == mans["D"]["target_interactions"] == N * M
@@ -297,4 +281,29 @@ def test_conditions(tmp_path, maniskill_ready, monkeypatch):
         mans["C"]["agent_notes"]["summary_written"]
         and not mans["D"]["agent_notes"]["summary_written"]
     )
+
+
+def test_conditions(tmp_path, maniskill_ready, monkeypatch):
+    # (the stand-in agents' workspaces: removed with the test)
+    monkeypatch.setattr(config, "workspaces", lambda: tmp_path / "workspaces")
+    R, fail = tmp_path / "exp", []
+    cfg = settings.load()
+    cfg.update(target_submissions=M, submission_scenes=dict(B=N, C=N, D=N, F=N), practice_jobs=4)
+    launch.prepare(R, cfg)
+    (tmp_path / "program.py").write_text(QUICK)
+    (tmp_path / "world.py").write_text(W0)
+    snap = launch.init(
+        R, cfg, fake=dict(program=tmp_path / "program.py", world=tmp_path / "world.py")
+    )
+    assert set(snap["files"]) == {"program.py", "world.py", "construction_notes.md"}
+    dev, pid = scenes.checked_panel(R / "private" / "dev", N)
+
+    def played(play):
+        return play and (lambda sdir, ws: play(Agent(sdir, ws), fail))
+
+    mans = {c: launch.run(R, c, cfg, agent_fn=played(play)) for c, play in PLAYS.items()}
+    check_rounds(R, dev, pid)
+    for c in "BCDEF":
+        check_nothing_private_in(mans[c]["workspace"])
+    check_counts(mans)
     assert not fail, fail

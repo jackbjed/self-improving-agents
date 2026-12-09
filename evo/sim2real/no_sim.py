@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -510,51 +509,16 @@ def write_claude(a, k, d, instr, text):
     for n in ("home", "config"):
         (root / n).mkdir(parents=True)
     cli, credential = claude_code.claude_cli()
-    env = dict(
-        PATH=os.environ.get("PATH", "/usr/bin:/bin"),
-        LANG=os.environ.get("LANG", "C.UTF-8"),
-        HOME=str(root / "home"),
-        CLAUDE_CONFIG_DIR=str(root / "config"),
-        TERM="dumb",
-        DISABLE_AUTOUPDATER="1",
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
-    )
-    env.update(credential)
-    cmd = [
+    env = claude_code.environment(root / "home", root / "config", **credential)
+    cmd = claude_code.command(
         cli,
-        "-p",
         text,
-        "--output-format",
-        "stream-json",
-        "--verbose",
-        "--restricted",
-        "--safe-mode",
-        "--setting-sources",
-        "",
-        "--tools",
-        "Read,Edit,Write,Glob,Grep",
-        "--allowedTools",
-        "Read",
-        "Edit",
-        "Write",
-        "Glob",
-        "Grep",
-        "--permission-mode",
-        "dontAsk",
-        "--permission-prompts",
-        "none",
-        "--strict-mcp-config",
-        "--disable-slash-commands",
-        "--no-session-persistence",
-        "--max-budget-usd",
-        f"{a.max_usd:.2f}",
-        "--append-system-prompt",
         instr,
-        "--model",
-        a.model,
-        "--effort",
-        a.effort,
-    ]
+        model=a.model,
+        effort=a.effort,
+        budget_usd=a.max_usd,
+        persistent=False,
+    )
     (d / "claude").mkdir(exist_ok=True)
     t0 = time.time()
     with (
@@ -587,6 +551,7 @@ def write_claude(a, k, d, instr, text):
         usd=res.get("cost_usd"),
         turns=res.get("turns"),
         model=(res.get("init") or {}).get("model"),
+        cli_version=(res.get("init") or {}).get("version"),
         tools=(res.get("init") or {}).get("tools"),
         mcp_servers=(res.get("init") or {}).get("mcp_servers"),
         usage=res.get("usage"),
@@ -599,7 +564,7 @@ def write_claude(a, k, d, instr, text):
 
 def write(a, k, out, task, state, look_dir, fails):
     """Attempt k's program -> its directory (SystemExit if there is none that may run)."""
-    from .sim.practice import check_program
+    from evo.program_check import check_program
 
     d = out / f"a{k}"
     given = d / "given"
@@ -709,10 +674,8 @@ def failed_runs(runs, program=None):
     return runs, verdicts, progs.pop()
 
 
-def main(argv=None):
-    argv, rest = list(sys.argv[1:] if argv is None else argv), []
-    if "--" in argv:
-        argv, rest = argv[: argv.index("--")], argv[argv.index("--") + 1 :]
+def arguments(argv):
+    """The command line's options (without what follows "--")."""
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -764,9 +727,12 @@ def main(argv=None):
         "judged failed), after all of them at once; with --continue: runs of the record's LAST "
         "program",
     )
-    a = ap.parse_args(argv)
-    if a.writer.split(":")[0] not in ("claude", "file") or not 0 <= a.rewrites <= 5:
-        raise SystemExit("--writer claude | file:DIR; --rewrites 0..5")
+    return ap.parse_args(argv)
+
+
+def continued(a):
+    """--continue: the record's summary (None without it), refused unless it is this tag, task and
+    backend, its last attempt failed and a rewrite is left. The tag defaults to the record's."""
     old = json.loads((Path(a.cont) / "summary.json").read_text()) if a.cont else None
     if old:
         a.tag = a.tag or old["tag"]
@@ -788,31 +754,155 @@ def main(argv=None):
                 f"--continue: the record has {len(old['attempts'])} attempts already: no rewrite "
                 f"is left (--rewrites {a.rewrites})"
             )
+    return old
+
+
+def taken_up(a, old):
+    """A record gone on from -> (its directory, its attempts, the failures to give the writer, the
+    dollars spent). With --episodes, the given runs stand for the last attempt's run."""
+    out = Path(a.cont).resolve()
+    attempts, spent = old["attempts"], float(old.get("spent_usd") or 0.0)
+    fails = [dict(runs=r["runs"]) if r.get("runs") else dict(run=r["run"]) for r in attempts]
+    if a.episodes:  # (the last program's runs, all failed)
+        runs, verdicts, _ = failed_runs(
+            a.episodes, (Path(attempts[-1]["dir"]) / "program.py").read_text()
+        )
+        attempts[-1] = dict(
+            attempts[-1],
+            runs=[str(r) for r in runs],
+            verdicts=verdicts,
+            runs_note="the episodes given (--episodes): this program's runs on the robot, all "
+            "failed",
+        )
+        fails[-1] = dict(runs=[str(r) for r in runs])
+    return out, attempts, fails, spent
+
+
+def new_record(a):
+    """A new record -> (its directory, the attempts, the failures to give the writer, the dollars
+    spent). With --episodes, attempt 1 is the given runs of one program."""
+    out = config.RUNS / "no_sim" / f"{time.strftime('%Y%m%d_%H%M%S')}_{a.tag}"
+    out.mkdir(parents=True)
+    attempts, fails, spent = [], [], 0.0
+    if a.episodes:
+        runs, verdicts, program = failed_runs(a.episodes)
+        (out / "a0").mkdir()
+        (out / "a0" / "program.py").write_text(program)
+        attempts = [
+            dict(
+                attempt=1,
+                dir=str(out / "a0"),
+                runs=[str(r) for r in runs],
+                verdicts=verdicts,
+                robot_time_s=[
+                    json.loads((r / "result.json").read_text()).get("robot_time_s") for r in runs
+                ],
+                note="the episodes given (--episodes): this program's runs on the robot, all "
+                "failed; not written in this record",
+            )
+        ]
+        fails = [dict(runs=[str(r) for r in runs])]
+    return out, attempts, fails, spent
+
+
+def task_text(a, task):
+    """The task as the writer is told it: --text (or the file it names), else the text the program
+    is given."""
+    text = (
+        Path(a.text).read_text().strip() if a.text and Path(a.text).is_file() else a.text
+    ) or task
+    if not text:
+        raise SystemExit("the task's text is not known: --text")
+    return text
+
+
+def now():
+    return time.strftime("%Y-%m-%dT%H:%M:%S")
+
+
+TIMES_NOTE = (
+    "wall-clock seconds. look_s: the look before writing; write_s: the agent writing the program "
+    "(a rewrite includes studying the failure); run_s: the run on the robot from its start to the "
+    "verdict (the operator's LIVE and verdict included); robot_time_s: the episode on the rig's "
+    "clock; scene_reset_s: the operator setting the scene out again before an attempt; wall_s: "
+    "everything, first look to last verdict"
+)
+
+
+def total(attempts, x):
+    """The attempts' seconds of step x, together."""
+    return round(sum((r.get("times") or {}).get(x) or 0.0 for r in attempts), 1)
+
+
+def summary(a, limits, spent, times, attempts):
+    """The record's summary.json."""
+    return dict(
+        tag=a.tag,
+        task=a.task,
+        writer=a.writer,
+        model=a.model,
+        effort=a.effort,
+        mode=a.mode,
+        backend=a.backend,
+        rewrites_allowed=a.rewrites,
+        budget_usd=a.budget_usd,
+        **limits,
+        spent_usd=round(spent, 4),
+        times=times,
+        attempts=attempts,
+    )
+
+
+def last_attempt(a, k, v):
+    """Why no rewrite follows attempt k + 1, judged v (None: one does)."""
+    if a.mode == "dry" and a.backend != "sim":
+        return (
+            "a dry run: nothing was sent to the arm, so there is no verdict and no rewrite "
+            "(--mode live)"
+        )
+    if v is None or v.get("success") is None:
+        return "the run has no verdict: the loop stops here"
+    if v.get("success"):
+        return f"SUCCESS at attempt {k + 1}"
+    if k == a.rewrites:
+        return f"FAILED after {k + 1} attempts: no rewrite is left"
+    return None
+
+
+def scene_reset():
+    """The operator sets the scene out again -> (stop here?, the seconds it took)."""
+    t0 = time.time()
+    answer = input(
+        "   FAILED. Set the scene out again for the next attempt, then press Enter (q + Enter: "
+        "stop here) "
+    )
+    return answer.strip().lower() == "q", round(time.time() - t0, 1)
+
+
+def main(argv=None):
+    argv, rest = list(sys.argv[1:] if argv is None else argv), []
+    command = list(argv)
+    if "--" in argv:
+        argv, rest = argv[: argv.index("--")], argv[argv.index("--") + 1 :]
+    a = arguments(argv)
+    if a.writer.split(":")[0] not in ("claude", "file") or not 0 <= a.rewrites <= 5:
+        raise SystemExit("--writer claude | file:DIR; --rewrites 0..5")
+    old = continued(a)
     if a.episodes and a.rewrites < 1:
         raise SystemExit("--episodes: --rewrites 1 at least")
     if not a.tag or not re.fullmatch(r"[A-Za-z0-9_.-]+", a.tag):
         raise SystemExit("--tag: letters, digits, _ . -")
-
-    def now():
-        return time.strftime("%Y-%m-%dT%H:%M:%S")
-
+    if a.writer == "claude":
+        claude_code.check_version()
+    # (kept in the record: each attempt's limits, and the command lines that made the record)
+    limits = dict(
+        max_usd_per_attempt=a.max_usd if a.budget_usd is None else None,
+        max_minutes_per_attempt=a.max_minutes,
+        commands=[*((old or {}).get("commands") or []), command],
+    )
     t_start, started, reset_s, wall_before, pause_s = time.time(), now(), None, 0.0, None
     if old:  # (go on from a record: its attempts, their cost and times)
-        out = Path(a.cont).resolve()
-        attempts, spent = old["attempts"], float(old.get("spent_usd") or 0.0)
-        fails = [dict(runs=r["runs"]) if r.get("runs") else dict(run=r["run"]) for r in attempts]
-        if a.episodes:  # (the last program's runs, all failed)
-            runs, verdicts, _ = failed_runs(
-                a.episodes, (Path(attempts[-1]["dir"]) / "program.py").read_text()
-            )
-            attempts[-1] = dict(
-                attempts[-1],
-                runs=[str(r) for r in runs],
-                verdicts=verdicts,
-                runs_note="the episodes given (--episodes): this program's runs on the robot, all "
-                "failed",
-            )
-            fails[-1] = dict(runs=[str(r) for r in runs])
+        out, attempts, fails, spent = taken_up(a, old)
         ot = old.get("times") or {}
         started, wall_before = ot.get("started") or started, float(ot.get("wall_s") or 0.0)
         if ot.get("ended"):
@@ -824,28 +914,7 @@ def main(argv=None):
             flush=True,
         )
     else:
-        out = config.RUNS / "no_sim" / f"{time.strftime('%Y%m%d_%H%M%S')}_{a.tag}"
-        out.mkdir(parents=True)
-        attempts, fails, spent = [], [], 0.0
-        if a.episodes:  # (attempt 1 = the given runs of one program)
-            runs, verdicts, program = failed_runs(a.episodes)
-            (out / "a0").mkdir()
-            (out / "a0" / "program.py").write_text(program)
-            attempts = [
-                dict(
-                    attempt=1,
-                    dir=str(out / "a0"),
-                    runs=[str(r) for r in runs],
-                    verdicts=verdicts,
-                    robot_time_s=[
-                        json.loads((r / "result.json").read_text()).get("robot_time_s")
-                        for r in runs
-                    ],
-                    note="the episodes given (--episodes): this program's runs on the robot, all "
-                    "failed; not written in this record",
-                )
-            ]
-            fails = [dict(runs=[str(r) for r in runs])]
+        out, attempts, fails, spent = new_record(a)
     for k in range(len(attempts), a.rewrites + 1):
         print(f"ATTEMPT {k + 1} of at most {a.rewrites + 1}", flush=True)
         # (wall clock of every step: the baseline's cost in time)
@@ -855,11 +924,7 @@ def main(argv=None):
         t0 = time.time()
         look_dir, state, task = look(a, k, rest)
         T["look_s"] = round(time.time() - t0, 1)
-        text = (
-            Path(a.text).read_text().strip() if a.text and Path(a.text).is_file() else a.text
-        ) or task
-        if not text:
-            raise SystemExit("the task's text is not known: --text")
+        text = task_text(a, task)
         if a.budget_usd is not None:
             a.max_usd = round(a.budget_usd - spent, 2)
             if a.max_usd < 0.5:
@@ -897,83 +962,30 @@ def main(argv=None):
             )
         )
         (d / "times.json").write_text(json.dumps(T, indent=1) + "\n")
-
-        def tot(x):
-            return round(sum((r.get("times") or {}).get(x) or 0.0 for r in attempts), 1)
-
+        steps = ("look_s", "write_s", "run_s", "robot_time_s", "scene_reset_s")
         times = dict(
             started=started,
             ended=now(),
             wall_s=round(wall_before + time.time() - t_start, 1),
-            look_s=tot("look_s"),
-            write_s=tot("write_s"),
-            run_s=tot("run_s"),
-            robot_time_s=tot("robot_time_s"),
-            scene_reset_s=tot("scene_reset_s"),
-            note="wall-clock seconds. look_s: the look before writing; write_s: the agent writing "
-            "the program (a rewrite includes "
-            "studying the failure); run_s: the run on the robot from its start to the verdict "
-            "(the operator's LIVE and "
-            "verdict included); robot_time_s: the episode on the rig's clock; scene_reset_s: the "
-            "operator setting the scene "
-            "out again before an attempt; wall_s: everything, first look to last verdict",
+            **{x: total(attempts, x) for x in steps},
+            note=TIMES_NOTE,
         )
         (out / "summary.json").write_text(
-            json.dumps(
-                dict(
-                    tag=a.tag,
-                    task=a.task,
-                    writer=a.writer,
-                    model=a.model,
-                    effort=a.effort,
-                    mode=a.mode,
-                    backend=a.backend,
-                    rewrites_allowed=a.rewrites,
-                    budget_usd=a.budget_usd,
-                    spent_usd=round(spent, 4),
-                    times=times,
-                    attempts=attempts,
-                ),
-                indent=1,
-                default=str,
-            )
-            + "\n"
+            json.dumps(summary(a, limits, spent, times, attempts), indent=1, default=str) + "\n"
         )
         print(
             f"   times: look {T['look_s']:.0f} s, writing {T['write_s']:.0f} s, run "
             f"{T['run_s']:.0f} s (robot time {T['robot_time_s']}); so far {times['wall_s']:.0f} s",
             flush=True,
         )
-        if a.mode == "dry" and a.backend != "sim":
-            print(
-                "a dry run: nothing was sent to the arm, so there is no verdict and no rewrite "
-                "(--mode live)",
-                flush=True,
-            )
-            break
-        if v is None or v.get("success") is None:
-            print("the run has no verdict: the loop stops here", flush=True)
-            break
-        if v.get("success"):
-            print(f"SUCCESS at attempt {k + 1}", flush=True)
-            break
-        if k == a.rewrites:
-            print(f"FAILED after {k + 1} attempts: no rewrite is left", flush=True)
+        why = last_attempt(a, k, v)
+        if why:
+            print(why, flush=True)
             break
         fails.append(dict(run=str(rd)))
         reset_s = None
         if a.backend == "robot":
-            t0 = time.time()
-            stop = (
-                input(
-                    "   FAILED. Set the scene out again for the next attempt, then press Enter (q "
-                    "+ Enter: stop here) "
-                )
-                .strip()
-                .lower()
-                == "q"
-            )
-            reset_s = round(time.time() - t0, 1)
+            stop, reset_s = scene_reset()
             if stop:
                 break
     print(f"the record: {out}", flush=True)

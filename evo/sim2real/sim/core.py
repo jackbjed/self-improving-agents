@@ -14,8 +14,7 @@ uses the left arm.
   per-episode calibration error of each camera (the pose reported is the nominal one); the arm's
   external-force estimate (net contact force + 0.5 N noise per axis);
 - objects: every `obj_*` body with a free joint; reset(layout) puts the named ones on the table and
-  parks the others out of sight. The rig model also holds a bottle whose screw cap comes free after
-  UNSCREW_DEG; it stays parked.
+  parks the others out of sight (among them the rig model's bottle, which no scene here uses).
 Frame: the rig's (z up, the table top at z = 0, the robot at -x facing +x, +y to its left); metres,
 radians.
 """
@@ -26,7 +25,6 @@ import math
 import os
 import subprocess
 import sys
-from pathlib import Path
 
 from evo import config
 
@@ -52,7 +50,6 @@ GUARD_N, SAFETY_N = 4.0, 40.0  # (4 N: the real arm layer's contact threshold)
 V_SLOW, V_FREE, W_TURN = 0.04, 0.15, math.radians(45)
 LOW_Z = 0.30  # below this a free move goes at V_SLOW
 REC_FPS = 15
-UNSCREW_DEG = 360.0
 TABLE_Z = 0.0005  # the objects' rest height (their origin: the bottom)
 FLOOR_Z = -0.865
 # m: where the objects not in the layout lie, on the floor beyond the cameras' far plane (80 m):
@@ -111,9 +108,9 @@ def rig_limits():
 
 
 class BiCore:
-    NAME = None  # the model's name (models/NAME.xml)
+    NAME = None  # the rig model's name (external/sim2real/NAME.xml)
 
-    def __init__(self, scene, seed=0, sensors="d415", out: Path | None = None, record=False):
+    def __init__(self, scene, seed=0, sensors="d415", record=False):
         """scene: the episode's scene (scenes.py): the model gets its objects, and the layout is the
         scene's."""
         from . import scenes
@@ -135,7 +132,7 @@ class BiCore:
         )
         self.d = mujoco.MjData(m)
         self.dk = mujoco.MjData(m)
-        self.sensors, self.out = sensors, (Path(out) if out else None)
+        self.sensors = sensors
         self.arms, self.part = {}, {}
         # a one-armed scene (scene["arm"]: "left"): only that arm moves, within the real rig's
         # limits; the other stays at its start pose, where the real rig's second arm is parked
@@ -144,20 +141,7 @@ class BiCore:
         if self.only not in (None, "L"):
             raise ValueError('a one-armed scene uses the left arm (the real rig\'s): "arm": "left"')
         for P in SIDE:
-            A = Arm()
-            A.P = P
-            A.side = SIDE[P]
-            A.arm_j = [m.joint(f"{P}_joint{i + 1}").id for i in range(7)]
-            A.qa = np.array([m.jnt_qposadr[j] for j in A.arm_j])
-            A.va = np.array([m.jnt_dofadr[j] for j in A.arm_j])
-            A.arm_a = np.array([m.actuator(f"{P}_a{i + 1}").id for i in range(7)])
-            A.lo, A.hi = m.jnt_range[A.arm_j, 0] + 0.02, m.jnt_range[A.arm_j, 1] - 0.02
-            A.home = m.key("home").qpos[A.qa].copy()
-            if P == self.only:
-                A.lo, A.hi = np.maximum(A.lo, self.rig.lo), np.minimum(A.hi, self.rig.hi)
-            A.base, A.elbow = m.body(f"{P}_link0").id, m.body(f"{P}_link4").id
-            self._init_arm(A)
-            self.arms[P] = A
+            self.arms[P] = self._new_arm(P)
         self.geom_arm = np.array(
             [self.part.get(int(m.geom_bodyid[g]), ("", ""))[0] for g in range(m.ngeom)],
             dtype=object,
@@ -174,15 +158,11 @@ class BiCore:
             j = m.body_jntadr[b]
             if n.startswith("obj_") and j >= 0 and m.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE:
                 self.objects[n[4:]] = b
-        self.b_bottle, self.b_thr, self.b_free = (
-            m.body("obj_bottle").id,
-            m.body("bottle_cap").id,
-            m.body("bottle_cap_free").id,
-        )
-        self.j_turn = m.joint("cap_turn").id
+        # the loose cap of the rig model's bottle, a free body that is no object: kept parked (the
+        # bottle itself is an object that no scene uses)
+        b_cap = m.body("bottle_cap_free").id
         self.j_capfree = m.joint("bottle_cap_free_j").id
-        self.thr_geoms = [g for g in range(m.ngeom) if m.geom_bodyid[g] == self.b_thr]
-        self.free_geoms = [g for g in range(m.ngeom) if m.geom_bodyid[g] == self.b_free]
+        self.free_geoms = [g for g in range(m.ngeom) if m.geom_bodyid[g] == b_cap]
         self.geom0 = (m.geom_contype.copy(), m.geom_conaffinity.copy(), m.geom_rgba.copy())
         root = m.body_rootid
         self.obj_geoms = {
@@ -216,6 +196,25 @@ class BiCore:
         self.group_of = {int(b): pre for pre, ids in self.groups.items() for b in ids}
         self.reset(layout, seed)
 
+    def _new_arm(self, P):
+        """Arm P: its joints, actuators, joint limits (a one-armed scene's arm: within the real
+        rig's too) and home pose, and its hand."""
+        m = self.m
+        A = Arm()
+        A.P = P
+        A.side = SIDE[P]
+        A.arm_j = [m.joint(f"{P}_joint{i + 1}").id for i in range(7)]
+        A.qa = np.array([m.jnt_qposadr[j] for j in A.arm_j])
+        A.va = np.array([m.jnt_dofadr[j] for j in A.arm_j])
+        A.arm_a = np.array([m.actuator(f"{P}_a{i + 1}").id for i in range(7)])
+        A.lo, A.hi = m.jnt_range[A.arm_j, 0] + 0.02, m.jnt_range[A.arm_j, 1] - 0.02
+        A.home = m.key("home").qpos[A.qa].copy()
+        if P == self.only:
+            A.lo, A.hi = np.maximum(A.lo, self.rig.lo), np.minimum(A.hi, self.rig.hi)
+        A.base, A.elbow = m.body(f"{P}_link0").id, m.body(f"{P}_link4").id
+        self._init_arm(A)
+        return A
+
     # ------------------------------------------------------------------ the hand (grippers.py)
     def _init_arm(self, A):
         raise NotImplementedError
@@ -224,24 +223,48 @@ class BiCore:
         raise NotImplementedError
 
     # ------------------------------------------------------------------ scene
-    def reset(self, layout, seed=0, joints=None, settle=0.5):
+    def reset(self, layout, seed=0, settle=0.5):
         """A new episode. layout: {object: (x, y, yaw_deg)} or {object: (x, y, z, qw, qx, qy, qz)}:
-        those objects stand on the table, every other one is parked out of sight. joints: {joint
-        name: value} (a world's slide or hinge joints). seed: the episode's sensor errors (camera
-        calibration, depth scale, noise)."""
+        those objects stand on the table, every other one is parked out of sight. seed: the
+        episode's sensor errors (camera calibration, depth scale, noise)."""
         m, d = self.m, self.d
         layout = dict(layout or {})
         unknown = sorted(set(layout) - set(self.objects))
         if unknown:
             raise KeyError(f"unknown objects {unknown}: this scene has {sorted(self.objects)}")
         m.geom_contype[:], m.geom_conaffinity[:], m.geom_rgba[:] = self.geom0
-        for g in self.free_geoms:  # the free cap: parked, no contacts, until the swap
+        for g in self.free_geoms:  # (the bottle's loose cap: no contacts)
             m.geom_contype[g] = 0
             m.geom_conaffinity[g] = 0
         for c, (p0, q0) in self._cam0.items():
             m.cam_pos[m.camera(c).id] = p0
             m.cam_quat[m.camera(c).id] = q0
         mujoco.mj_resetDataKeyframe(m, d, m.key("home").id)
+        self._place_objects(layout)
+        a = m.jnt_qposadr[self.j_capfree]
+        d.qpos[a : a + 7] = [PARK, PARK + 1.0, FLOOR_Z + TABLE_Z, 1, 0, 0, 0]
+        self.park = d.qpos[a : a + 7].copy()  # (step holds the loose cap there)
+        for A in self.arms.values():
+            d.qpos[A.qa] = A.home
+            d.ctrl[A.arm_a] = A.home
+            A.q_cmd = A.home.copy()
+            A.bias = np.zeros(7)
+            self._reset_hand(A)
+        self.layout = layout
+        self.frames, self.t_rec = [], -1.0
+        self.rng = np.random.default_rng(seed)  # (IK restarts)
+        self.frng = np.random.default_rng(2000 + seed)  # (the force estimate's noise)
+        self.dm = None
+        if self.sensors == "d415":
+            self._depth_models(seed)
+        mujoco.mj_forward(m, d)
+        if settle:
+            self._settle(settle)
+
+    def _place_objects(self, layout):
+        """The layout's objects on the table; every other one parked: out of sight, no contacts, no
+        weight."""
+        m, d = self.m, self.d
         for i, (n, b) in enumerate(sorted(self.objects.items())):
             a = m.jnt_qposadr[m.body_jntadr[b]]
             if n in layout:
@@ -253,101 +276,66 @@ class BiCore:
                     d.qpos[a : a + 3] = [x, y, self.table_z + TABLE_Z]
                     d.qpos[a + 3 : a + 7] = yaw_quat(yaw)
                 m.body_gravcomp[self.obj_bodies[n]] = 0
-            else:  # parked: out of sight, no contacts, no weight
+            else:
                 d.qpos[a : a + 3] = [PARK + 0.6 * i, PARK, FLOOR_Z + TABLE_Z]
                 d.qpos[a + 3 : a + 7] = [1, 0, 0, 0]
                 m.geom_contype[self.obj_geoms[n]] = 0
                 m.geom_conaffinity[self.obj_geoms[n]] = 0
                 m.body_gravcomp[self.obj_bodies[n]] = 1
-        for n, v in (joints or {}).items():
-            d.qpos[m.jnt_qposadr[m.joint(n).id]] = v
-        a = m.jnt_qposadr[self.j_capfree]
-        d.qpos[a : a + 7] = [PARK, PARK + 1.0, FLOOR_Z + TABLE_Z, 1, 0, 0, 0]
-        self.park = d.qpos[a : a + 7].copy()
-        for A in self.arms.values():
-            d.qpos[A.qa] = A.home
-            d.ctrl[A.arm_a] = A.home
-            A.q_cmd = A.home.copy()
-            A.bias = np.zeros(7)
-            self._reset_hand(A)
-        self.layout = layout
-        self.cap_free = False
-        self.t_free = None
-        self.frames, self.t_rec = [], -1.0
-        self.seed = seed
-        self.rng = np.random.default_rng(seed)  # (IK restarts)
-        self.frng = np.random.default_rng(2000 + seed)  # (the force estimate's noise)
-        self.dm = None
-        if self.sensors == "d415":
-            sys.path.insert(0, str(config.external("panda_twin", "code")))
-            import d415_model
 
-            from . import scenes
+    def _depth_models(self, seed):
+        """The episode's depth cameras (sensors="d415"): the lab's model of the D415 with the
+        episode's calibration errors and depth scales (self.dm), and each camera's own parameters
+        (self.cam_depth)."""
+        sys.path.insert(0, str(config.external("panda_twin", "code")))
+        import d415_model
 
-            rng = np.random.default_rng(1000 + seed)
-            # a world's cameras (scene["cameras"]): each camera's depth parameters, its pose error;
-            # without: the model's own
-            P, Z, ideal_cams, C, F = scenes.camera_models(
-                self.scene, d415_model.P, MIN_Z, {n: CALIB[c] for n, c in CAMS.items()}
-            )
-            self.dm = d415_model.D415Real(self, rng, MIN_Z, calib={CAMS[n]: C[n] for n in CAMS})
-            for n, (dpos, drot) in F.items():  # (a fixed error in place of the drawn one)
-                self.set_camera_error(CAMS[n], dpos, drot)
-                self.dm.calib[CAMS[n]] = dict(
-                    dpos_mm=np.round(dpos * 1000, 1).tolist(), drot_deg=np.round(drot, 2).tolist()
-                )
-            self.dm.scale = {c: float(rng.uniform(-1, 1)) * P[n]["scale"] for n, c in CAMS.items()}
-            m_ = self.m
-            rgba = np.where(
-                (m_.geom_matid >= 0)[:, None],
-                m_.mat_rgba[np.clip(m_.geom_matid, 0, None)],
-                m_.geom_rgba,
-            )
-            lum = rgba[:, :3] @ [0.299, 0.587, 0.114]
-            thing = np.array(
-                [
-                    m_.body(m_.geom_bodyid[g]).name.startswith(("obj_", "w_"))
-                    for g in range(m_.ngeom)
-                ]
-            )
-            self.cam_depth = {
-                c: dict(
-                    p={**P[n], "calib": self.dm.p["calib"]},
-                    min_z=Z[n],
-                    ideal=ideal_cams[n],
-                    dark=thing & (lum < P[n]["dark_lum"]),
-                )
-                for n, c in CAMS.items()
-            }
-        mujoco.mj_forward(m, d)
-        if settle:
-            rec, self.record = self.record, False
-            self.run(settle)
-            for _ in range(3):  # (the servos' steady-state error taken out)
-                for A in self.arms.values():
-                    A.bias = np.clip(A.bias + (A.q_cmd - d.qpos[A.qa]), -0.05, 0.05)
-                    d.ctrl[A.arm_a] = A.q_cmd + A.bias
-                self.run(0.15)
-            self.record = rec
+        from . import scenes
 
-    def place(self, name, x, y, yaw_deg=0.0, z=None):
-        """Object `name` (parked or not) on the table at (x, y), turned by yaw_deg, at rest."""
-        m, d = self.m, self.d
-        z = self.table_z + TABLE_Z if z is None else z
-        g = self.obj_geoms[name]
-        if name == "bottle":
-            g = np.array([i for i in g if i not in (self.thr_geoms if self.cap_free else [])], int)
-        m.geom_contype[g] = self.geom0[0][g]
-        m.geom_conaffinity[g] = self.geom0[1][g]
-        m.body_gravcomp[self.obj_bodies[name]] = 0
-        self.layout[name] = (x, y, yaw_deg)
-        j = m.body_jntadr[self.objects[name]]
-        a = m.jnt_qposadr[j]
-        va = m.jnt_dofadr[j]
-        d.qpos[a : a + 3] = [x, y, z]
-        d.qpos[a + 3 : a + 7] = yaw_quat(yaw_deg)
-        d.qvel[va : va + 6] = 0
-        mujoco.mj_forward(m, d)
+        m = self.m
+        rng = np.random.default_rng(1000 + seed)
+        # a world's cameras (scene["cameras"]): each camera's depth parameters, its pose error;
+        # without: the model's own
+        P, Z, ideal_cams, C, F = scenes.camera_models(
+            self.scene, d415_model.P, MIN_Z, {n: CALIB[c] for n, c in CAMS.items()}
+        )
+        self.dm = d415_model.D415Real(self, rng, MIN_Z, calib={CAMS[n]: C[n] for n in CAMS})
+        for n, (dpos, drot) in F.items():  # (a fixed error in place of the drawn one)
+            self.set_camera_error(CAMS[n], dpos, drot)
+            self.dm.calib[CAMS[n]] = dict(
+                dpos_mm=np.round(dpos * 1000, 1).tolist(), drot_deg=np.round(drot, 2).tolist()
+            )
+        self.dm.scale = {c: float(rng.uniform(-1, 1)) * P[n]["scale"] for n, c in CAMS.items()}
+        # (the dark things, which lose depth in blobs: the objects' and a world's geoms, by colour)
+        rgba = np.where(
+            (m.geom_matid >= 0)[:, None], m.mat_rgba[np.clip(m.geom_matid, 0, None)], m.geom_rgba
+        )
+        lum = rgba[:, :3] @ [0.299, 0.587, 0.114]
+        thing = np.array(
+            [m.body(m.geom_bodyid[g]).name.startswith(("obj_", "w_")) for g in range(m.ngeom)]
+        )
+        self.cam_depth = {
+            c: dict(
+                p={**P[n], "calib": self.dm.p["calib"]},
+                min_z=Z[n],
+                ideal=ideal_cams[n],
+                dark=thing & (lum < P[n]["dark_lum"]),
+            )
+            for n, c in CAMS.items()
+        }
+
+    def _settle(self, s):
+        """The scene left to rest for s seconds (not recorded), the servos' steady-state error taken
+        out."""
+        d = self.d
+        rec, self.record = self.record, False
+        self.run(s)
+        for _ in range(3):
+            for A in self.arms.values():
+                A.bias = np.clip(A.bias + (A.q_cmd - d.qpos[A.qa]), -0.05, 0.05)
+                d.ctrl[A.arm_a] = A.q_cmd + A.bias
+            self.run(0.15)
+        self.record = rec
 
     def object_pose(self, name):
         """TRUE pose (for judges and tests; a controller must use the cameras)."""
@@ -378,32 +366,6 @@ class BiCore:
                     v * 1000 if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_SLIDE else math.degrees(v), 1
                 )
         return out
-
-    def cap_angle(self):
-        """Degrees the cap has been unscrewed (UNSCREW_DEG = it comes free)."""
-        return math.degrees(float(self.d.qpos[self.m.jnt_qposadr[self.j_turn]]))
-
-    def _release_cap(self):
-        m, d = self.m, self.d
-        v6 = np.zeros(6)
-        mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_BODY, self.b_thr, v6, 0)
-        R = d.xmat[self.b_thr].reshape(3, 3)
-        a = m.jnt_qposadr[self.j_capfree]
-        va = m.jnt_dofadr[self.j_capfree]
-        d.qpos[a : a + 3] = d.xpos[self.b_thr]
-        d.qpos[a + 3 : a + 7] = d.xquat[self.b_thr]
-        d.qvel[va : va + 3] = v6[3:]
-        d.qvel[va + 3 : va + 6] = R.T @ v6[:3]
-        for g in self.thr_geoms:
-            m.geom_contype[g] = 0
-            m.geom_conaffinity[g] = 0
-            m.geom_rgba[g, 3] = 0.0
-        for g in self.free_geoms:
-            m.geom_contype[g] = self.geom0[0][g]
-            m.geom_conaffinity[g] = self.geom0[1][g]
-        self.cap_free = True
-        self.t_free = float(d.time)
-        mujoco.mj_forward(m, d)
 
     # ----------------------------------------------------------------- physics, contacts, recording
     def contacts(self):
@@ -457,14 +419,10 @@ class BiCore:
     def step(self, n=1):
         for _ in range(n):
             mujoco.mj_step(self.m, self.d)
-            if not self.cap_free:
-                if self.cap_angle() >= UNSCREW_DEG:
-                    self._release_cap()
-                else:
-                    a = self.m.jnt_qposadr[self.j_capfree]
-                    va = self.m.jnt_dofadr[self.j_capfree]
-                    self.d.qpos[a : a + 7] = self.park
-                    self.d.qvel[va : va + 6] = 0
+            a = self.m.jnt_qposadr[self.j_capfree]  # (the bottle's loose cap stays parked)
+            va = self.m.jnt_dofadr[self.j_capfree]
+            self.d.qpos[a : a + 7] = self.park
+            self.d.qvel[va : va + 6] = 0
             if self.record and self.d.time - self.t_rec >= 1.0 / REC_FPS - 1e-9:
                 self.t_rec = self.d.time
                 self.frames.append(self.render_rec())
@@ -600,13 +558,6 @@ class BiCore:
         )
 
     @staticmethod
-    def project(P, o):
-        _, _, fx, fy, cx, cy = o["K"]
-        c = (np.atleast_2d(P) - o["eye"]) @ o["R"]
-        z = c[:, 2]
-        return np.c_[fx * c[:, 0] / z + cx, fy * c[:, 1] / z + cy], z
-
-    @staticmethod
     def unproject(o, u, v):
         """The 3D point seen at pixel (u, v) of frame o (the median depth in a 7x7 window), or
         None."""
@@ -723,10 +674,6 @@ class BiCore:
                 if len(sols) >= 8:
                     break
         return [q for q, _ in sorted(sols, key=lambda t: -t[1])]
-
-    def solve(self, P, p, R, tries=60):
-        sols = self.solutions(P, p, R, tries)
-        return sols[0] if sols else None
 
     def held_bodies(self, P):
         """Bodies arm P touches right now (what it holds): not obstacles for its own joint path."""
@@ -998,14 +945,6 @@ class BiCore:
         orientation."""
         A = self.arms[P]
         return self.d.site_xpos[A.palm].copy(), self.d.site_xmat[A.palm].reshape(3, 3).copy()
-
-    palm_pose = tool_pose
-
-    def lifted(self, name, dz=0.03):
-        """TRUE state: the object is clear of the table by dz and touches nothing but the robot."""
-        p, _ = self.object_pose(name)
-        parts, other = self.touching(name)
-        return bool(p[2] > self.table_z + TABLE_Z + dz and parts and not other)
 
     def stick_tops(self):
         """TRUE state: [(the centre of a stick's top, the stick's axis)] for the stand's sticks

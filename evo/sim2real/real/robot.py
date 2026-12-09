@@ -59,9 +59,8 @@ DT = twin.DT
 RIG_CAMS = {"scene": "d415", "left_wrist": "L_wrist"}  # what the rig has of core.CAMS
 PARK_Y = -280.0  # mm: the parked right arm's side (rig.json keep-out)
 DESCEND_Z = 0.15
-# (rad kept from the ends of joint 7's range in every plan: on the arm, a move planned to 2.847 rad,
-# the rig's limit, left the wrist 0.058 rad short of it, and the arm's server refused the next
-# trajectory: the episode ended)
+# (rad kept from the ends of joint 7's range in every plan: a move planned to the rig's limit itself
+# ends short of it on the arm, and the arm's server then refuses the next trajectory)
 WRIST_KEEP = 0.10
 ROT_SHORT = math.radians(1.5)  # (core.BiCore._follow: a pose is reached within this)
 # _go's phases that end with a settle
@@ -71,63 +70,52 @@ SETTLED = ("transit", "lift", "descend", "turn the hand", "settle")
 # without a change) can return in the middle of the motion
 GRIP_STEADY = (0.8, 5.0)
 # The real gripper does one thing at a time. Its grasp is not over when the fingers stand still: it
-# goes on pressing for a moment, and a command that comes meanwhile is LOST (in one run the fingers
-# stood at 17.9 mm 1.5 s after the close, the gripper reported the grasp done 1.5 s later; the
-# program's open, 2 s after its close, did nothing, and the arm went on with the cylinder in its
-# closed hand). So after a close that holds something the opening is not handed back before the
-# gripper reports the grasp (or `done` s more have passed), and an OPEN after which the fingers
-# stand more than `short` m inside the opening asked for is sent again, `again` times, `pause` s
-# apart.
+# goes on pressing for a second or two, and a command that comes meanwhile is LOST. So after a close
+# that holds something the opening is not handed back before the gripper reports the grasp (or
+# `done` s more have passed), and an OPEN after which the fingers stand more than `short` m inside
+# the opening asked for is sent again, `again` times, `pause` s apart.
 GRIP = dict(done=3.0, short=0.005, again=3, pause=1.0)
 PUSH = dict(dz=0.010, df=15.0)  # (arm_server._guard's upper limits)
 # The sense of state()'s force_n. The simulation gives the net force of everything else ON the arm:
-# the table pushing the hand up is +z. This arm's server reports the opposite: at 42 of the 48
-# recorded descents that touched (guarded lines stopped with 3 N or more) its fz FELL, and with a
-# sponge pressed on the table and the arm at rest it stood 4.5 N BELOW its value with the sponge
-# held in the air (a sweeping program, which waits for +1.4 N to know the sponge is down, pressed
-# for 85 s and never saw it). So the program gets the estimate with its sign turned (all three axes:
-# one convention; only z is checked against data). The server's own guards and CONFIRM use
-# magnitudes and are not concerned; the programs that ran before used magnitudes too.
+# the table pushing the hand up is +z. This arm's server reports the opposite: its fz falls when a
+# descent touches, and stands lower with an object pressed on the table than with it held in the
+# air. So the program gets the estimate with its sign turned (all three axes: one convention; only z
+# is checked against data). The server's own guards and CONFIRM use magnitudes and are not
+# concerned.
 FORCE_SIGN = -1.0
 # confirm_contact (run.py program --confirm-contact; off by default): the arm server ends a guarded
 # line when the hand lags its model of a free arm (rig.json: 2 mm) OR the force rises by 4 N. On
-# this arm the first fires in free air (joint friction: every guarded descent of every run, 0.1-0.8
-# N, the hand 2-6 mm behind). With it:
+# this arm the first fires in free air (joint friction: 0.1-0.8 N, the hand 2-6 mm behind). With it:
 #   - the lines are sent with the widest lag the server allows (dz), so that the joints get time to
 #     start;
 #   - a stop with less than `n` N of force change is not passed on as a contact: the line goes on
-#     from where the arm is;
+#     from where the arm is. `n` is just under the server's own force threshold (4 N): only a stop
+#     by the force counts, the lag never does;
 #   - after `stuck` such lines that together brought the hand less than `step` m each nearer its
-#     goal (in one run thirty lines cut after 1.5-2 s each, the hand going 1 mm down and 1 mm up in
-#     turn), the arm is taken `nudge` m on by an ordinary, settled move, as a program's own recovery
+#     goal, the arm is taken `nudge` m on by an ordinary, settled move, as a program's own recovery
 #     does on this arm. It IS a contact if such a step changes the force by `push` N (or the force
-#     is `total` N from the move's start), or if the last `window` steps brought the hand less than
-#     `held` of their way (one step says little: the arm ends its moves up to 4 mm off); at most
-#     `nudges` steps and `tries` lines in one move.
+#     is `total` N from the move's start: an ordinary step in free air changes the estimate by up to
+#     2.4 N), or if the last `window` steps brought the hand less than `held` of their way (one step
+#     says little: the arm ends its moves up to 4 mm off); at most `nudges` steps and `tries` lines
+#     in one move, enough for a long descent (when they run out, the stop is a contact);
 #   - a line that ran to its end is NOT followed by the server's settle when the arm, `wait` s
-#     later, stands within `near` m of the goal. (The settle works joint by joint. In one run a
-#     guarded line of 8 mm ended with the tool at its goal's height; the settle that followed took
-#     it 7 mm below and 6 mm beside the goal by the time the program read it, the fingertips to the
-#     table, and the program refused to close.)
-#   - (in a clutter run the fingers stood on the object; its stops came with 2.3 to 2.9 N, under
-#     `n`, and the lines and steps pressed on it for 47 s while the hand slid 33 mm aside.) A REAL
-#     contact on this arm can come with as little as 2 N at 10 to 14 mm of lag; the stops in free
-#     air that made no way came with under 1 N. So: `stuck` lines in a row without way that each
-#     came with `held_n` N or more ARE a contact; and so is an ordinary step that brings under
-#     `nudged` of its way with `held_n` N or more; `window` is 2 steps.
+#     later, stands within `near` m of the goal: the settle works joint by joint and can take the
+#     tool millimetres off a goal it had reached;
+#   - a REAL contact on this arm can come with as little as 2 N at 10 to 14 mm of lag, the stops in
+#     free air that make no way with under 1 N. So `stuck` lines in a row without way that each came
+#     with `held_n` N or more ARE a contact, and so is an ordinary step that brings under `nudged`
+#     of its way with `held_n` N or more;
 #   - with the option, a plain move that goes DOWN from where a move until contact has just touched
 #     is sent as the guarded push (PUSH) wherever within `push_xy` m it aims (without the option:
-#     within 3 mm): the hand may have slid, and an ordinary move 28 mm into the object left the arm
-#     further from its goal than the server tolerates.
-#   - (in one run a 181 mm descent onto a sponge at x -140 mm, far from the arm's base, was cut 15
-#     times; after each cut the next line started where the arm stood, and each time the shoulder
-#     lagged the elbow, so the hand went OUT as much as down: 43 mm beside its line at z 150 mm,
-#     still 24 mm beside it when its fingers met the sponge's top.) A cut line that leaves the tool
-#     more than `beside` m off the line the program asked for, with less than `held_n` N, is
-#     followed by an ordinary, settled move back ONTO that line at the height reached; the ordinary
-#     steps go along that line too. `beside` counts within `beside_near` m of the goal; further from
-#     it only a drift of `beside_far` m is taken back (one run had 22 such moves in one 194 mm
-#     descent, 95 s of it).
+#     within 3 mm): the hand may have slid, and an ordinary move into the object leaves the arm
+#     further from its goal than the server tolerates;
+#   - after a cut the next line starts where the arm stands, and far from the arm's base the
+#     shoulder lags the elbow, so that a descent cut many times goes OUT as much as down. A cut line
+#     that leaves the tool more than `beside` m off the line the program asked for, with less than
+#     `held_n` N, is followed by an ordinary, settled move back ONTO that line at the height
+#     reached; the ordinary steps go along that line too. `beside` counts within `beside_near` m of
+#     the goal; further from it only a drift of `beside_far` m is taken back (each such move costs
+#     seconds).
 CONFIRM = dict(
     n=3.9,
     dz=0.010,
@@ -149,13 +137,6 @@ CONFIRM = dict(
     beside_near=0.06,
     beside_far=0.02,
 )
-# (push, total: 3.0 and 4.5 until a run whose one ordinary step, in free air, changed the force
-# estimate by 2.43 N.
-#  n: 2.0 until a run where a line stopped in free air at z 256 mm, the hand 13 mm behind, came with
-#  2.1 N and was passed on as a contact; the program, putting its cylinder back, let go of it there.
-#  n is now just under the server's own force threshold (4 N): only a stop by the force counts, the
-#  lag never does. nudges, tries: 40 and 60 until then: a long descent must not be reported as a
-#  contact because the tries ran out.)
 
 
 class EpisodeEnd(Exception):
@@ -727,9 +708,8 @@ class RealRobot:
     def _rot_short(self, q, R1):
         """How far the hand at joints q is from the orientation R1 (rad). RealSim.ik reports the
         position's error only: with the wrist at the end of its range it gives the place with the
-        hand turned short, and the move was then sent and answered done (a program that turns the
-        hand in steps and reads state() found it 14 to 34 degrees short). core.BiCore._follow
-        refuses such a pose (1.5 degrees): so does everything here."""
+        hand turned short, by tens of degrees. core.BiCore._follow refuses such a pose (1.5
+        degrees): so does everything here."""
         S, k = self.S, self.S.k
         k.qpos[:] = S.d.qpos
         k.qpos[S.qadr] = q
@@ -831,8 +811,8 @@ class RealRobot:
 
         def line(pa, qa):
             # (the waypoints one DT apart: guard_speed apart in space, guard_speed_high where the
-            # tool is above
-            #  DESCEND_Z, the height from which RealSim itself takes a way down for free)
+            # tool is above DESCEND_Z, the height from which RealSim itself takes a way down for
+            # free)
             L, way, ws = float(np.linalg.norm(p1 - pa)), 0.0, []
             while way < L - 1e-9:
                 z = float(pa[2] + (p1[2] - pa[2]) * way / max(L, 1e-9))
@@ -1011,10 +991,9 @@ class RealRobot:
                     else:
                         try:
                             # (the arm stands in another posture than the line's inverse kinematics
-                            # drifts to: without
-                            #  this the line's first steps carry that drift and RealSim slows the
-                            #  WHOLE line to the joint speed limit: in one run the lines after a cut
-                            #  were planned at 1.5 mm/s, not 5)
+                            # drifts to: without this the line's first steps carry that drift and
+                            # RealSim slows the WHOLE line to the joint speed limit, well under the
+                            # guard speed)
                             Qr = self._posture(S.p_cmd.copy(), R1, S.q_cmd.copy())
                             if len(Qr) > 1 and not self._unsafe(Qr):
                                 self._go(Qr[1:], DT, "turn the hand", S.p_cmd.copy(), R1)

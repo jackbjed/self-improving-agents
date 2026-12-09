@@ -3,7 +3,8 @@ R_) fixed to one root at RoboDojo's base poses -> external/sim2sim/x5/generated/
 (ManiSkill reads it; MuJoCo compiles the same file, minus the camera bracket's picture, into
 dual_x5.xml and gets its table, drives and cameras added there). Contacts between the links of one
 arm are switched off in both (the links' collision shapes are the convex hulls of their meshes,
-which overlap at the joints).
+which overlap at the joints). The two arms collide with each other in ManiSkill only: in the MuJoCo
+model no arm geom touches another.
 
     python -m evo.sim2sim.x5.build            (the MuJoCo part needs the core environment)"""
 
@@ -58,16 +59,8 @@ def dual_urdf(for_mujoco=False):
     return root
 
 
-def mujoco_xml():
-    import mujoco
-
-    S.GEN.mkdir(parents=True, exist_ok=True)
-    u = S.GEN / "dual_x5_mujoco.urdf"
-    ET.ElementTree(dual_urdf(for_mujoco=True)).write(u)
-    m = mujoco.MjModel.from_xml_path(str(u))
-    raw = S.GEN / "dual_x5_raw.xml"
-    mujoco.mj_saveLastXML(str(raw), m)
-    x = ET.parse(raw).getroot()
+def _set_physics(x):
+    """The solver's settings and the contacts' defaults."""
     x.find("compiler").set("angle", "radian")
     opt = x.find("option") if x.find("option") is not None else ET.SubElement(x, "option")
     opt.set("timestep", str(S.DT / 4))
@@ -79,20 +72,26 @@ def mujoco_xml():
         if x.find("default") is None:
             x.insert(1, df)
         ET.SubElement(df, "geom", solref=S.MJ_SOLREF, solimp=S.MJ_SOLIMP, condim=str(S.MJ_CONDIM))
-    wb = x.find("worldbody")
+
+
+def _set_arms(wb):
+    """The compiled arms as RoboDojo runs them (no gravity, the drives' armature, no joint damping),
+    with their contact masks, colours and tool points."""
     for b in wb.iter("body"):
         b.set("gravcomp", "1")  # (RoboDojo: the arms' gravity is switched off)
+    # (contacts: an arm's geoms touch the things, the table and the floor (2, 3), and no other geom
+    # of the arms: not within an arm, fingers included, and not between the two arms)
     for g in wb.iter("geom"):
         g.set("rgba", "0.75 0.76 0.78 1")
         g.set("contype", "1")
-        g.set("conaffinity", "2")  # (arm links: touch objects only)
+        g.set("conaffinity", "2")
         g.set("friction", f"1.0 {S.MJ_TORSION} 0.0001")
     for j in wb.iter("joint"):
         base = j.get("name")[2:]
         if base in S.ARM_JOINTS:
             j.set("armature", str(S.ARM_ARMATURE))
         j.set("damping", "0")
-    for side in S.SIDES:  # (fingers: they do touch each other and objects)
+    for side in S.SIDES:  # (the fingers: darker)
         for b in wb.iter("body"):
             if b.get("name") in (f"{side}_link7", f"{side}_link8"):
                 for g in b.findall("geom"):
@@ -108,7 +107,12 @@ def mujoco_xml():
                     size="0.004",
                     rgba="0 0 0 0",
                 )
-    # the table, the floor, a cube, lights, cameras
+
+
+def _add_scene(wb):
+    """The table, the floor, a cube, lights, cameras."""
+    import numpy as np
+
     t = S.TABLE
     ET.SubElement(
         wb,
@@ -150,8 +154,6 @@ def mujoco_xml():
     ET.SubElement(wb, "light", pos="0.3 -0.5 2.6", dir="-0.1 0.1 -1", diffuse="0.8 0.8 0.8")
     ET.SubElement(wb, "light", pos="-1.5 -1.5 2.0", dir="0.6 0.5 -0.6", diffuse="0.3 0.3 0.3")
     for name, cam in (("head", S.HEAD_CAM), ("side", S.SIDE_CAM)):
-        import numpy as np
-
         e, tg = np.array(cam["eye"]), np.array(cam["target"])
         f = (tg - e) / np.linalg.norm(tg - e)
         r = np.cross(f, [0, 0, 1.0])
@@ -165,6 +167,10 @@ def mujoco_xml():
             xyaxes=" ".join(f"{v:.6f}" for v in list(r) + list(up)),
             fovy=str(cam["fovy_deg"]),
         )
+
+
+def _add_drives(x):
+    """One position drive per joint, with the gains and force limits of x5/spec.py."""
     act = ET.SubElement(x, "actuator")
     for n in S.joint_names():
         base = n[2:]
@@ -185,22 +191,41 @@ def mujoco_xml():
             forcerange=f"{-fr} {fr}",
             ctrllimited="false",
         )
+
+
+def mujoco_xml():
+    """dual_x5.xml: the URDF as MuJoCo compiles it, then set up as the practice simulator's rig.
+    -> its path, the compiled model."""
+    import mujoco
+
+    S.GEN.mkdir(parents=True, exist_ok=True)
+    u = S.GEN / "dual_x5_mujoco.urdf"
+    ET.ElementTree(dual_urdf(for_mujoco=True)).write(u)
+    m = mujoco.MjModel.from_xml_path(str(u))
+    raw = S.GEN / "dual_x5_raw.xml"
+    mujoco.mj_saveLastXML(str(raw), m)
+    x = ET.parse(raw).getroot()
+    _set_physics(x)
+    wb = x.find("worldbody")
+    _set_arms(wb)
+    _add_scene(wb)
+    _add_drives(x)
     vis = ET.SubElement(x, "visual")
     ET.SubElement(vis, "headlight", ambient="0.45 0.45 0.45", diffuse="0.35 0.35 0.35")
     ET.SubElement(vis, "global", offwidth="1280", offheight="960")
     out = S.GEN / "dual_x5.xml"
     ET.ElementTree(x).write(out)
-    m = mujoco.MjModel.from_xml_path(str(out))
-    return out, m
+    return out, mujoco.MjModel.from_xml_path(str(out))
 
 
 def main():
     S.GEN.mkdir(parents=True, exist_ok=True)
     u = dual_urdf()
     ET.ElementTree(u).write(S.GEN / "dual_x5.urdf")
-    # (no collision-pair file: ManiSkill keeps only a few such pairs; the arms' links get one "do
-    # not touch each
-    #  other" group in sweep_blocks/env.py instead, as MuJoCo's contact masks do here)
+    # (no collision-pair file: ManiSkill keeps only a few such pairs. The links of one arm get one
+    # "do not touch each other" group in sweep_blocks/env.py instead, and the two arms do collide
+    # there; MuJoCo's contact masks (_set_arms) keep every arm geom from every other, so the two
+    # arms pass through each other in the MuJoCo model)
     print("ManiSkill:", S.GEN / "dual_x5.urdf")
     try:
         out, m = mujoco_xml()

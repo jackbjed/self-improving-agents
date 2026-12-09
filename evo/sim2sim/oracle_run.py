@@ -33,15 +33,21 @@ from pathlib import Path
 
 import numpy as np
 
+from evo.program_check import check_program
+from evo.sim2sim.boxed import host as boxed
+from evo.sim2sim.sweep_blocks import scene_gen as G
+
 SIM = "maniskill (the target simulator, practice)"
+
+
+class NotBuilt(Exception):
+    """The practice file, or the scene it asks for, is not taken: no episode is run."""
 
 
 def check_practice(code):
     """-> the reasons a practice file is not taken ([]: none). Its rules are a program's (imports,
     no files)."""
     import ast
-
-    from evo.sim2sim import api
 
     try:
         tree = ast.parse(code)
@@ -58,7 +64,7 @@ def check_practice(code):
                 "only"
             )
     bad += [
-        b for b in api.check_program(code, needs=("scene", "success")) if "defines none of" not in b
+        b for b in check_program(code, needs=("scene", "success")) if "defines none of" not in b
     ]
     return bad[:12]
 
@@ -69,8 +75,6 @@ class TargetState:
     table frame."""
 
     def __init__(self, env, table_z):
-        from evo.sim2sim.sweep_blocks import scene_gen as G
-
         self._e, self._z = env, table_z
         self._sim = {n: G.SIM_NAME.get(n, n) for n in G.NAMES}
         self.names = list(G.NAMES)
@@ -164,6 +168,75 @@ class TargetState:
         )
 
 
+def load_practice(path, seed, layout=None):
+    """-> (the practice file loaded in its sandbox, boxed/; the scene it asks for this seed; the
+    simulator's layout of that scene). Raises NotBuilt with what is wrong. The caller closes the
+    world."""
+    code = Path(path).read_text()
+    bad = check_practice(code)
+    if bad:
+        raise NotBuilt("the practice file is not taken: " + "; ".join(bad))
+    wd = None
+    try:
+        wd = boxed.World(code)
+        # (the generator's own stream for this seed)
+        fresh = G.sample(np.random.default_rng([int(seed), 0x5EED]))
+        sc = wd.scene(fresh, seed) if wd.has_scene else fresh
+    except boxed.WorldFailure as e:
+        if wd is not None:
+            wd.close()
+        raise NotBuilt(
+            f"the practice file's scene() failed: {e.kind}: {e.msg[:300]}\n" + e.tb[-700:]
+        )
+    if layout is not None:
+        L = json.loads(Path(layout).read_text())
+        return wd, G.from_layout(L), L
+    bad = G.check(sc)
+    if bad:
+        wd.close()
+        raise NotBuilt("the scene asked for is not valid: " + "; ".join(bad))
+    return wd, sc, G.to_layout(sc)
+
+
+def practice_env(layout_file):
+    """The target's simulation of a layout, for practice: the official judge neither ends an
+    episode nor is reported (see the module's text). The action at which it first said yes is kept
+    (first_success_action), for official.json."""
+    from evo.sim2sim.sweep_blocks import env as E
+    from evo.sim2sim.sweep_blocks.looks import SweepBlocks
+
+    class PracticeEnv(SweepBlocks):
+        self_done = False  # (set when the developer's own check holds: that ends the episode)
+        first_success_action = None
+
+        def step(self, action):
+            if self.done:
+                return self.observe(), True, {}
+            # (the parent asks the judge and would end the episode on its yes)
+            obs, _, info = super().step(action)
+            if info.get("success") and self.first_success_action is None:
+                self.first_success_action = self.steps
+            self.success = bool(self.self_done)
+            self.done = bool(self.self_done) or self.steps >= E.STEP_LIMIT
+            return obs, self.done, {}
+
+    return PracticeEnv(layout=str(layout_file), cameras=())
+
+
+def self_check(wd, state, won, robot_s):
+    """The developer's verdict on the episode: the check that ended it (won), or success(state)
+    asked at the end."""
+    if won:
+        return json.loads(json.dumps(dict(won["check"], held_at_s=robot_s), default=str))
+    if not wd.has_success:
+        return dict(ok=False, note="this practice file has no self-check")
+    try:
+        yes, chk = wd.success(state)
+    except boxed.WorldFailure as e:
+        return dict(ok=False, error=f"your success() failed: {e.kind}: {e.msg[:200]}")
+    return chk if isinstance(chk, dict) else dict(ok=bool(yes))
+
+
 def episode(
     setup,
     seed,
@@ -179,11 +252,7 @@ def episode(
 ):
     """layout: (the harness's own tests only) a prepared simulator layout in place of the practice
     file's scene."""
-    from evo.sim2sim import api, media, provenance
-    from evo.sim2sim.boxed import host as boxed
-    from evo.sim2sim.sweep_blocks import env as E
-    from evo.sim2sim.sweep_blocks import scene_gen as G
-    from evo.sim2sim.sweep_blocks.looks import SweepBlocks
+    from evo.sim2sim import media, provenance
     from evo.sim2sim.sweep_blocks.program_api import (
         ACTION_S,
         TABLE_Z,
@@ -212,53 +281,14 @@ def episode(
         (out / "result.json").write_text(json.dumps(res, indent=1))
         return res
 
-    code = Path(setup).read_text()
-    bad = check_practice(code)
-    if bad:
-        return stop("the practice file is not taken: " + "; ".join(bad))
-    wd = None
     try:
-        wd = boxed.World(code)
-        # (the generator's own stream for this seed)
-        fresh = G.sample(np.random.default_rng([int(seed), 0x5EED]))
-        sc = wd.scene(fresh, seed) if wd.has_scene else fresh
-    except boxed.WorldFailure as e:
-        if wd is not None:
-            wd.close()
-        return stop(f"the practice file's scene() failed: {e.kind}: {e.msg[:300]}\n" + e.tb[-700:])
-    if layout is None:
-        bad = G.check(sc)
-        if bad:
-            wd.close()
-            return stop("the scene asked for is not valid: " + "; ".join(bad))
-        L = G.to_layout(sc)
-    else:
-        L = json.loads(Path(layout).read_text())
-        sc = G.from_layout(L)
+        wd, sc, L = load_practice(setup, seed, layout)
+    except NotBuilt as e:
+        return stop(str(e))
     (private / "layout.json").write_text(json.dumps(L))
     (out / "scene.json").write_text(json.dumps(sc, indent=1))
     res["scene"] = sc
-
-    class PracticeEnv(SweepBlocks):
-        """The target's simulation; the official judge neither ends an episode nor is reported (see
-        the module's text)."""
-
-        self_done = False
-
-        def step(self, action):
-            if self.done:
-                return self.observe(), True, {}
-            # (the parent asks the judge and would end the episode on its yes)
-            obs, _, info = super().step(action)
-            if info.get("success") and official["first_success_action"] is None:
-                official["first_success_action"] = self.steps
-            official["last"] = info
-            self.success = bool(self.self_done)
-            self.done = bool(self.self_done) or self.steps >= E.STEP_LIMIT
-            return obs, self.done, {}
-
-    official = dict(first_success_action=None, last=None)
-    env = PracticeEnv(layout=str(private / "layout.json"), cameras=())
+    env = practice_env(private / "layout.json")
     state = TargetState(env, TABLE_Z)
     moved, bad = (
         G.rests(sc, {n: env.pose(s) for n, s in state._sim.items()}) if layout is None else ({}, [])
@@ -273,26 +303,8 @@ def episode(
         from evo.sim2sim.seg import Segmenter
 
         seg = Segmenter()
-        if not seg.alive():
-            raise RuntimeError(f"the SAM3 text service does not answer at {seg.url}")
+        seg.require()
     rec = media.Recorder()
-
-    def head():
-        U = env.U
-        U.scene.update_render(update_sensors=True, update_human_render_cameras=False)
-        s = U._sensors["head"]
-        s.capture()
-        col = s.camera.get_picture("Color")
-        pos = s.camera.get_picture("Position")
-        col = (col[0] if isinstance(col, (list, tuple)) else col).cpu().numpy()
-        pos = (pos[0] if isinstance(pos, (list, tuple)) else pos).cpu().numpy()
-        col = col[0] if col.ndim == 4 else col
-        pos = pos[0] if pos.ndim == 4 else pos
-        z = (-pos[..., 2]).astype(np.float64) * 1000.0
-        return np.ascontiguousarray(
-            (np.clip(col[..., :3], 0, 1) * 255 + 0.5).astype(np.uint8)
-        ), np.where((z > 5) & (z < 9000), z, np.nan)
-
     succ, won = wd if wd.has_success else None, {}
 
     def on_step():
@@ -301,7 +313,7 @@ def episode(
         if env.steps % media.OVER_EVERY == 0:
             rec.add_overview(t, env.image("overview"))
         if env.steps % media.HEAD_EVERY == 0:
-            rec.add_head(t, *head())
+            rec.add_head(t, *env.image_depth("head"))
         # (the developer's own check ends the episode, as in a practice world)
         if succ is not None and not env.done and not validate:
             try:
@@ -325,7 +337,7 @@ def episode(
 
     pcode = Path(program).read_text()
     rec.add_overview(0.0, env.image("overview"))
-    rec.add_head(0.0, *head())
+    rec.add_head(0.0, *env.image_depth("head"))
     with open(out / "output.txt", "w", buffering=1) as log:
         log.write(
             f"# practice in the target simulator: practice file {Path(setup).name}, scene "
@@ -334,27 +346,13 @@ def episode(
         )
         given, counts = program_robot(robot, out, trace=log, truth=truth)
         wd.sink = log.write
-        bad = api.check_program(pcode)
+        bad = check_program(pcode)
         if bad:
             how = "refused: " + "; ".join(bad)
         else:
             with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
                 how = boxed.run_program(pcode, given, task_text, log)
-        if won:
-            chk = json.loads(
-                json.dumps(
-                    dict(won["check"], held_at_s=round(env.steps * ACTION_S, 2)), default=str
-                )
-            )
-        elif wd.has_success:
-            try:
-                yes, chk = wd.success(state)
-                if not isinstance(chk, dict):
-                    chk = dict(ok=bool(yes))
-            except boxed.WorldFailure as e:
-                chk = dict(ok=False, error=f"your success() failed: {e.kind}: {e.msg[:200]}")
-        else:
-            chk = dict(ok=False, note="this practice file has no self-check")
+        chk = self_check(wd, state, won, round(env.steps * ACTION_S, 2))
         log.write(
             f"# ended: {how}\n# your own success(): {json.dumps(chk)}\n# TRUE positions at the "
             f"end (mm): {json.dumps(truth())}\n"
@@ -362,14 +360,14 @@ def episode(
         wd.sink = None
     wd.close()
     rec.add_overview(env.steps * ACTION_S, env.image("overview"))
-    rec.add_head(env.steps * ACTION_S, *head())
+    rec.add_head(env.steps * ACTION_S, *env.image_depth("head"))
     rec.save(out)
     (private / "official.json").write_text(
         json.dumps(
             dict(
                 note="what the target's judge would have said of this PRACTICE episode: kept for "
                 "the experiment's analysis, never returned to the developer",
-                first_success_action=official["first_success_action"],
+                first_success_action=env.first_success_action,
                 at_the_end=env.info(),
                 actions=env.steps,
             ),
