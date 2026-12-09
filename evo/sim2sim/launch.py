@@ -16,6 +16,18 @@ to a physical robot.
     python -m evo.sim2sim.launch evaluate --root R [--sessions D D_2 ...] [--splits test_id ...]
         no model: held-out evaluation
 
+init, run and evaluate need the SAM3 text service (python -m evo.services start sam3_text): the
+programs call robot.segment, and an episode without the service would end on a harness failure.
+
+How an episode ended is recorded in classes (ending): the program's own endings (it returned,
+raised or was refused), its two execution budgets (the robot time; the wall-clock limit of its
+process, target.WALL_S), and the HARNESS FAILURE: no judged result of this execution through no
+doing of the program (the process crashed, was stopped while the program was not running, or its
+result was not accepted: provenance.py). An episode stopped at the wall-clock limit while its
+program ran is a failure of the program. An evaluation with a harness failure is INVALID: it is
+recorded and reported as such, it is never reused, `evaluate` exits with status 1, and aggregate.py
+refuses it. Running `evaluate` again makes a new record beside it.
+
 --config FILE.json (experiments/sim2sim/sweep_blocks/configs/) is given to `prepare`, kept as
 R/config.json, and used by every later command unless another is given. One root holds one
 initialization and any number of runs per condition (--name); a repeat of A (a new zero-shot
@@ -43,9 +55,18 @@ import shutil
 import time
 from pathlib import Path
 
-from evo import claude_code
+from evo import claude_code, services
 from evo.config import EXPERIMENTS
-from evo.sim2sim import agent, practice, prompts, provenance, scenes, settings, target
+from evo.sim2sim import (
+    agent,
+    aggregate,
+    practice,
+    prompts,
+    provenance,
+    scenes,
+    settings,
+    target,
+)
 from evo.sim2sim.session import Session
 from evo.sim2sim.task import OOD, TEXT
 
@@ -71,6 +92,15 @@ def root_settings(R, path=None):
     if path is None and (Path(R) / "config.json").exists():
         path = Path(R) / "config.json"
     return settings.load(path)
+
+
+def require_segmentation():
+    """Ends the command if the SAM3 text service does not answer."""
+    if not services.alive("sam3_text"):
+        raise SystemExit(
+            f"the SAM3 text service does not answer at {services.url('sam3_text')} "
+            "(python -m evo.services start sam3_text)"
+        )
 
 
 # ------------------------------------------------------------------------------- prepare (no model)
@@ -567,11 +597,14 @@ def run(R, cond, cfg, name=None, agent_fn=None):
 def ending(r):
     """How an episode ended, in classes that do not mix a success with a timeout: the program
     returned | the judge ended the episode (a success: the next command was refused because the
-    episode was over) | the robot time ran out | the program raised | the program was refused | the
-    harness failed (no result of this execution, or a wall-clock stop)."""
+    episode was over) | the robot time ran out | the program was still running at the wall-clock
+    limit | the program raised | the program was refused | the harness failed (no judged result of
+    this execution, and not the program's doing)."""
     e = str(r.get("ended") or "")
     if r.get("harness_error") or e.startswith(("process failed", "the episode's process")):
         return "harness_failure"
+    if e.startswith("wall clock"):
+        return "wall_clock_limit"
     if e == "returned":
         return "returned"
     if e.startswith("time: the episode is over"):
@@ -586,6 +619,8 @@ def ending(r):
 
 
 def split_summary(priv):
+    """One evaluation's records in numbers. valid: no episode ended on a harness failure (an invalid
+    evaluation's successes are not a result of the program: it is to be run again)."""
     ok = [r for r in priv if r.get("success")]
     ends = {
         k: 0
@@ -593,6 +628,7 @@ def split_summary(priv):
             "returned",
             "ended_by_success",
             "robot_time_up",
+            "wall_clock_limit",
             "program_error",
             "refused",
             "harness_failure",
@@ -604,8 +640,10 @@ def split_summary(priv):
     return dict(
         episodes=len(priv),
         successes=len(ok),
+        valid=ends["harness_failure"] == 0,
+        harness_failures=ends["harness_failure"],
         endings=ends,
-        errors=ends["program_error"] + ends["refused"] + ends["harness_failure"],
+        errors=ends["program_error"] + ends["refused"],  # (the program's own)
         timeouts=ends["robot_time_up"],  # (NOT the episodes the judge ended on a success)
         robot_s_of_successes=round(sum(r["robot_s"] for r in ok) / len(ok), 1) if ok else None,
         robot_s_of_all=round(
@@ -621,8 +659,9 @@ def evaluate_program(program, scene_dir, out_base, cfg, label):
     """One program on one frozen scene set, BOUND to what it is of: the program's hash, the
     evaluator's (target.evaluator_provenance) and the scene set's (its manifest, checked before
     anything runs). The record is out_base/eval_<key> (key: the hash of the three); it is reused
-    only if its three hashes are the ones asked for and it is complete, and nothing is ever written
-    into an existing record. -> (the results, the record's folder, reused)"""
+    only if its three hashes are the ones asked for, it is complete and none of its episodes ended
+    on a harness failure, and nothing is ever written into an existing record. -> (the results, the
+    record's folder, reused)"""
     ev = target.evaluator_provenance()
     psha = provenance.file_sha(program)
     files, scenes_id = scenes.checked_panel(scene_dir)
@@ -642,8 +681,10 @@ def evaluate_program(program, scene_dir, out_base, cfg, label):
             and (d / "results.json").exists()
             and provenance.file_sha(d / "program.py") == psha
         ):
-            return json.loads((d / "results.json").read_text()), d, True
-        # (incomplete or inconsistent: left as it is; a new record beside it)
+            priv = json.loads((d / "results.json").read_text())
+            if split_summary(priv)["valid"]:
+                return priv, d, True
+        # (incomplete, inconsistent or invalid: left as it is; a new record beside it)
         n += 1
         d = Path(out_base) / f"eval_{key}_again{n}"
     d.mkdir(parents=True)
@@ -667,9 +708,21 @@ def evaluate_program(program, scene_dir, out_base, cfg, label):
     (d / "evaluation.json").write_text(json.dumps(e, indent=1))
     _, priv = target.run_batch(d / "program.py", files, d / "episodes", None, cfg)
     (d / "results.json").write_text(json.dumps(priv, indent=1, default=str))
-    e.update(complete=True, finished=time.strftime("%Y-%m-%d %H:%M:%S"))
+    e.update(
+        complete=True,
+        harness_failures=split_summary(priv)["harness_failures"],
+        finished=time.strftime("%Y-%m-%d %H:%M:%S"),
+    )
     (d / "evaluation.json").write_text(json.dumps(e, indent=1))
     return priv, d, False
+
+
+def score(split):
+    """A split's summary in a few words: "17/30", or that the evaluation is invalid."""
+    n = aggregate.harness_failures(split)
+    if n:
+        return f"INVALID ({n} of {split['episodes']} episodes ended on a harness failure)"
+    return f"{split['successes']}/{split['episodes']}"
 
 
 def evaluate(R, cfg, sessions=None, splits=None):
@@ -692,11 +745,9 @@ def evaluate(R, cfg, sessions=None, splits=None):
             priv, d, reused = evaluate_program(
                 prog, R / "test" / split, R / "final_eval" / name / split, cfg, f"{name} {split}"
             )
-            res["splits"][split] = dict(split_summary(priv), evaluation=d.name, reused=reused)
-            log(
-                f"{name} {split}: {res['splits'][split]['successes']}/{len(priv)} "
-                f"({'reused ' if reused else ''}{d.name})"
-            )
+            s = dict(split_summary(priv), evaluation=d.name, reused=reused)
+            res["splits"][split] = s
+            log(f"{name} {split}: {score(s)} ({'reused ' if reused else ''}{d.name})")
         old = out.get(name) or {}
         if old.get("program_sha256") == res["program_sha256"]:
             res["splits"] = dict(old.get("splits") or {}, **res["splits"])
@@ -740,6 +791,8 @@ def main():
     a = ap.parse_args()
     R = Path(a.root).resolve()
     cfg = root_settings(R, a.config)
+    if a.cmd != "prepare":
+        require_segmentation()
     if a.cmd in ("init", "run"):
         claude_code.check_version(log)
     if a.cmd == "prepare":
@@ -764,15 +817,14 @@ def main():
             ap.error("run: --cond")
         print(json.dumps(run(R, a.cond, cfg, a.name), indent=1)[:3000])
     else:
-        print(
-            json.dumps(
-                {
-                    k: {s: f"{v['successes']}/{v['episodes']}" for s, v in r["splits"].items()}
-                    for k, r in evaluate(R, cfg, a.sessions, a.splits).items()
-                },
-                indent=1,
+        splits = {name: r["splits"] for name, r in evaluate(R, cfg, a.sessions, a.splits).items()}
+        scores = {name: {k: score(s) for k, s in ss.items()} for name, ss in splits.items()}
+        print(json.dumps(scores, indent=1))
+        if any(aggregate.harness_failures(s) for ss in splits.values() for s in ss.values()):
+            raise SystemExit(
+                "evaluate: the summary holds invalid evaluations (see the episodes' "
+                "harness_error.txt); once the cause is removed, evaluate them again"
             )
-        )
 
 
 if __name__ == "__main__":

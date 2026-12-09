@@ -26,6 +26,7 @@ from evo.sim2sim import ASSETS, SWEEP_ASSETS, provenance
 from evo.sim2sim.task import TEXT
 
 HERE = Path(__file__).resolve().parent
+WALL_S = 900  # an episode's process is stopped after this: the program's budget of computing
 
 
 def child_env(**extra):
@@ -46,7 +47,9 @@ def sha(path):
 
 def run_batch(program, scene_files, private_dir, public_dir, cfg, jobs=None):
     """One frozen program on the scenes (a fresh episode each) -> (the agent-visible episodes, the
-    private results)."""
+    private results). A private result says how its episode ended (launch.ending): judged; stopped
+    at the wall-clock limit while the program ran (a failure of the program); or without a judged
+    result of this execution (harness_error: not the program's doing)."""
     # (never into the folder of an earlier execution)
     program, private_dir = Path(program), provenance.must_be_new(private_dir)
     if public_dir:
@@ -74,23 +77,26 @@ def run_batch(program, scene_files, private_dir, public_dir, cfg, jobs=None):
         ]
         if public_dir:
             args += ["--public", Path(public_dir) / f"ep_{k:02d}"]
+        stopped = False
         try:
-            r = maniskill("evo.sim2sim.target_run", *args, timeout=900)
+            r = maniskill("evo.sim2sim.target_run", *args, timeout=WALL_S)
             err = None if r.returncode == 0 else r.stderr[-800:]
         except subprocess.TimeoutExpired:
-            err = "the episode's process was stopped (wall-clock limit)"
-        if err:
-            d.mkdir(parents=True, exist_ok=True)
-            (d / "harness_error.txt").write_text(str(err))
+            stopped, err = True, "the episode's process was stopped (wall-clock limit)"
         res, why = provenance.accept(d, rid, program, f)  # (only the result this execution wrote)
-        if res is None:
+        if stopped and res is None and (d / "output.txt").exists():
+            # (the runner had handed over to the program, which never finished: its own failure)
+            err = None
+            res = dict(success=False, ended=f"wall clock: stopped after {WALL_S} s", check=None)
+        elif res is None:
             err = (str(err) + " | " if err else "") + why
-            d.mkdir(parents=True, exist_ok=True)
-            (d / "harness_error.txt").write_text(str(err))
             # (a result of something else: kept, but not under the name that is read)
             if (d / "result.json").exists():
                 (d / "result.json").rename(d / "result_not_of_this_execution.json")
             res = dict(success=False, ended="process failed", check=None)
+        if err:
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "harness_error.txt").write_text(str(err))
         res.update(
             episode=k,
             config=str(f),

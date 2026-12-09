@@ -1,12 +1,12 @@
 """Evaluation and metrics for Sim2Real experiments.
 
     python -m evo.sim2real.evaluate sim --program P.py --world W.py --seeds 2001-2030 --out DIR
-        [--practice] [--jobs 8]
+        [--practice] [--jobs 8] [--count-no-result]
     python -m evo.sim2real.evaluate sim --session SESSION --versions 0-N --worlds K1,K2
         --seeds 2001-2030 --out DIR
-    python -m evo.sim2real.evaluate summary DIR
+    python -m evo.sim2real.evaluate summary DIR [--count-no-result]
         success per (version, world) of DIR/episodes.jsonl
-    python -m evo.sim2real.evaluate real RUN ... [--intervened fail|exclude]
+    python -m evo.sim2real.evaluate real RUN ... [--intervened count|exclude]
         success of real-robot runs
 
 `sim` runs programs in worlds on fresh seeds, each episode judged by that world's own success(), and
@@ -15,10 +15,22 @@ By default the programs run as in an evaluation (robot.truth() and robot.judge()
 --practice gives them the truth, as in a session. Episodes need the SAM3 service (python -m
 evo.services start sam3_text) when the programs call robot.segment.
 
-`real` reads the operator's verdicts of real runs (evo.sim2real.real.run: result.json). A run
-without a verdict (the operator stopped it before it ended) and a run the operator marked as
-intervened are counted by --intervened: as failures (default) or left out; the table says how many
-of each there are.
+An episode ends in one of three ways, kept apart:
+  judged            the program returned, raised, was refused or used up its robot time
+                    (--time-limit): the world's success() decides.
+  wall-clock limit  the episode's process was stopped after its budget of computing (a program that
+                    never returns and sends no robot command): a failure of the program. Its line
+                    says wall_clock_limit and the summary gives their number.
+  no result         the process crashed: the episode was not judged, which says nothing about the
+                    program. Its line says no_result, it is in no rate, the summary counts it apart,
+                    and `sim` and `summary` exit with status 1 while there is one. The same `sim`
+                    command runs such episodes again; --count-no-result counts them as failures.
+
+`real` reads the operator's verdicts of real runs (evo.sim2real.real.run: result.json). The verdict
+decides: a run the operator marked as intervened is a success if its verdict says so (a run can be
+stopped by hand after it succeeded on its own), and a run without a verdict (stopped before it
+ended) is a failure. --intervened exclude leaves both kinds out instead. The output states the rule
+and how many runs of each kind there are.
 """
 
 from __future__ import annotations
@@ -78,6 +90,8 @@ def run_sim(jobs, out, practice_mode=False, workers=8, time_limit_s=600.0, log=p
             world=str(world),
             seed=seed,
             ok=bool(r.get("ok")),
+            no_result=bool(r.get("no_result")),
+            wall_clock_limit=bool(r.get("wall_clock_limit")),
             robot_s=r.get("robot_s"),
             ended=str(r.get("ended"))[:200],
             check=r.get("world_check"),
@@ -85,10 +99,8 @@ def run_sim(jobs, out, practice_mode=False, workers=8, time_limit_s=600.0, log=p
         )
         with open(book, "a") as f:
             f.write(json.dumps(line, default=str) + "\n")
-        log(
-            f"{label} s{seed} {'ok' if line['ok'] else 'FAIL'} {line['robot_s']} "
-            f"{line['ended'][:70]}"
-        )
+        verdict = "NO RESULT" if line["no_result"] else "ok" if line["ok"] else "FAIL"
+        log(f"{label} s{seed} {verdict} {line['robot_s']} {line['ended'][:70]}")
 
     try:
         with ThreadPoolExecutor(workers) as ex:
@@ -97,22 +109,45 @@ def run_sim(jobs, out, practice_mode=False, workers=8, time_limit_s=600.0, log=p
         bridge.close()
 
 
-def summary(out):
+def wall_clock_limit(line):
+    """An episode's line of a process stopped at the wall-clock limit (a line written before that
+    was marked: by how it ended)."""
+    stopped = str(line.get("ended")).startswith("stopped after")
+    return bool(line.get("wall_clock_limit", stopped))
+
+
+def no_result(line):
+    """An episode's line of a process that crashed (a line written before that was marked: only an
+    episode that was not judged has no robot time)."""
+    unjudged = line.get("robot_s") is None and not wall_clock_limit(line)
+    return bool(line.get("no_result", unjudged))
+
+
+def summary(out, count_no_result=False):
     """Success per label (a program in a world) of out/episodes.jsonl (the latest line per
-    episode)."""
+    episode). n counts the judged episodes and those stopped at the wall-clock limit, which are
+    failures (their number: wall_clock_limit); those without a result are counted apart
+    (no_result), or as failures too with count_no_result."""
     last = {}
     for line in open(Path(out) / "episodes.jsonl"):
         j = json.loads(line)
         last[(j["label"], j["seed"])] = j
     rows = {}
     for (label, _), j in sorted(last.items()):
-        r = rows.setdefault(label, dict(label=label, k=0, n=0, robot_s=[]))
+        r = rows.setdefault(
+            label, dict(label=label, k=0, n=0, no_result=0, wall_clock_limit=0, robot_s=[])
+        )
+        r["wall_clock_limit"] += wall_clock_limit(j)
+        if no_result(j):
+            r["no_result"] += 1
+            if not count_no_result:
+                continue
         r["n"] += 1
         r["k"] += j["ok"]
         r["robot_s"] += [j["robot_s"]] if j["ok"] and j["robot_s"] is not None else []
     for r in rows.values():
         r.update(
-            pct=round(100 * r["k"] / r["n"], 1),
+            pct=round(100 * r["k"] / r["n"], 1) if r["n"] else None,
             ci95=wilson(r["k"], r["n"]),
             robot_s_mean=round(sum(r["robot_s"]) / len(r["robot_s"]), 1) if r["robot_s"] else None,
         )
@@ -120,9 +155,10 @@ def summary(out):
     return list(rows.values())
 
 
-def real(runs, intervened="fail"):
+def real(runs, intervened="count"):
     """The operator's verdicts of real runs -> dict(success, counted, runs, no_verdict, intervened,
-    rate)."""
+    rate). intervened="count": every run counts, by its verdict (a run without one is a failure);
+    "exclude": the runs the operator intervened in and those without a verdict are left out."""
     out = dict(runs=0, success=0, no_verdict=0, intervened=0, counted=0)
     for d in runs:
         f = Path(d) / "result.json"
@@ -138,8 +174,10 @@ def real(runs, intervened="fail"):
     out["rate"] = round(100 * out["success"] / out["counted"], 1) if out["counted"] else None
     out["ci95"] = wilson(out["success"], out["counted"])
     out["rule"] = (
-        "runs without a verdict or with the operator's intervention: "
-        f"{'failures' if intervened == 'fail' else 'left out'}"
+        "runs with the operator's intervention and runs without a verdict are left out"
+        if intervened == "exclude"
+        else "the operator's verdict decides, also for a run with an intervention; "
+        "a run without a verdict is a failure"
     )
     return out
 
@@ -163,11 +201,20 @@ def main(argv=None):
     )
     p.add_argument("--jobs", type=int, default=8)
     p.add_argument("--time-limit", type=float, default=600.0, help="robot seconds of an episode")
+    count = dict(action="store_true", help="count the episodes without a result as failures")
+    p.add_argument("--count-no-result", **count)
     p = sub.add_parser("summary")
     p.add_argument("out")
+    p.add_argument("--count-no-result", **count)
     p = sub.add_parser("real")
     p.add_argument("runs", nargs="+")
-    p.add_argument("--intervened", choices=["fail", "exclude"], default="fail")
+    p.add_argument(
+        "--intervened",
+        choices=["count", "exclude"],
+        default="count",
+        help="runs the operator intervened in: counted by their verdict, or left out (with the "
+        "runs without a verdict)",
+    )
     a = ap.parse_args(argv)
     if a.cmd == "sim":
         try:  # (the simulated rig's model is one of the lab's files)
@@ -198,18 +245,29 @@ def main(argv=None):
         # (seed by seed: a partial run covers every pair)
         jobs = [(label, p_, w_, s) for s in seeds for label, p_, w_ in pairs]
         run_sim(jobs, a.out, practice_mode=a.practice, workers=a.jobs, time_limit_s=a.time_limit)
-        rows = summary(a.out)
-    elif a.cmd == "summary":
-        rows = summary(a.out)
-    else:
+    elif a.cmd == "real":
         print(json.dumps(real(a.runs, a.intervened), indent=1))
         return 0
+    rows = summary(a.out, a.count_no_result)
     (Path(a.out) / "summary.json").write_text(json.dumps(rows, indent=1) + "\n")
     for r in rows:
+        pct = "    -" if r["pct"] is None else f"{r['pct']:5.1f}"
         print(
-            f"{r['label']:24s} {r['k']:3d}/{r['n']:<3d} {r['pct']:5.1f}%  95% CI {r['ci95']}  "
+            f"{r['label']:24s} {r['k']:3d}/{r['n']:<3d} {pct}%  95% CI {r['ci95']}  "
             f"mean robot time of successes {r['robot_s_mean']}"
         )
+    stopped = sum(r["wall_clock_limit"] for r in rows)
+    if stopped:
+        print(f"{stopped} episodes were stopped at the wall-clock limit: failures, in the rates")
+    missing = sum(r["no_result"] for r in rows)
+    if missing and a.count_no_result:
+        print(f"{missing} episodes without a result are counted as failures")
+    elif missing:
+        print(
+            f"{missing} episodes gave no result (their process crashed) and are in no rate: run "
+            "the same sim command again, or count them as failures (--count-no-result)"
+        )
+        return 1
     return 0
 
 

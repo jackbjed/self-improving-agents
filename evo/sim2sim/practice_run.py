@@ -130,8 +130,7 @@ def episode(
         from evo.sim2sim.seg import Segmenter
 
         seg = Segmenter()
-        if not seg.alive():
-            seg = None
+        seg.require()
     rec = media.Recorder()
 
     def shoot():

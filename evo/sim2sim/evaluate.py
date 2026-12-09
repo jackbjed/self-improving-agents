@@ -9,7 +9,10 @@ programs of a root's sessions use `launch evaluate`; this is for any program and
 
 --sensitivity: afterwards, every success of the original judge is simulated again with its contacts
 recorded (sweep_blocks/judge_strict.py): the two named sensitivity analyses, reported NEXT to the
-judge's count, never in its place."""
+judge's count, never in its place.
+
+An evaluation with episodes that ended on a harness failure is invalid (launch.py): it is printed as
+such and the command exits with status 1."""
 
 import argparse
 import json
@@ -93,7 +96,8 @@ def main():
     ap.add_argument("--sensitivity", action="store_true")
     a = ap.parse_args()
     cfg = settings.load(a.config)
-    records = []
+    launch.require_segmentation()
+    records, invalid = [], False
     for d in a.scenes:
         priv, rec, reused = launch.evaluate_program(
             Path(a.program).resolve(),
@@ -103,12 +107,16 @@ def main():
             Path(d).name,
         )
         records.append(rec)
-        print(
-            f"{Path(d).name}: {sum(bool(r.get('success')) for r in priv)}/{len(priv)} "
-            f"({'reused ' if reused else ''}{rec})"
-        )
+        s = launch.split_summary(priv)
+        invalid = invalid or not s["valid"]
+        print(f"{Path(d).name}: {launch.score(s)} ({'reused ' if reused else ''}{rec})")
     if a.sensitivity:
         print(json.dumps(sensitivity(records, a.out, jobs=int(cfg["target_jobs"]))["table"]))
+    if invalid:
+        raise SystemExit(
+            "evaluate: invalid evaluations (see the episodes' harness_error.txt); once the cause "
+            "is removed, run the command again"
+        )
 
 
 if __name__ == "__main__":

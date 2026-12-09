@@ -139,6 +139,7 @@ def record(layout, program, out, task_text, segmenter=True):
         from evo.sim2sim.seg import Segmenter
 
         seg = Segmenter()
+        seg.require()
     sc, U = env.U.scene, env.U
     links = [link for link in env.robot.get_links() if link.name[:2] in ("L_", "R_")]
     scale = float((env.layout.get("Variant") or {}).get("cube_scale", 1.0))

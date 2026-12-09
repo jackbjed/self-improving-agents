@@ -100,6 +100,24 @@ def test_refused_program_is_not_run(tmp_path):
 
 
 @pytest.mark.gpu
+def test_an_episode_stopped_at_the_wall_clock_limit_is_marked(tmp_path):
+    (tmp_path / "p.py").write_text(PUSH)
+    (tmp_path / "w.py").write_text(WORLD)
+    r = practice.run_sandboxed(
+        "insert_varied",
+        1,
+        tmp_path / "p.py",
+        tmp_path / "e",
+        scene=scenes.empty(1),
+        world=tmp_path / "w.py",
+        wall_s=0.2,
+    )
+    # (a failure of the program, apart from a crash: evaluate.summary)
+    assert r["wall_clock_limit"] and not r["no_result"] and not r["ok"] and r["robot_s"] is None, r
+    assert not (tmp_path / "e" / "result.json").exists()
+
+
+@pytest.mark.gpu
 def test_sandbox_is_closed(tmp_path):
     assert sandbox.selftest()["ok"]
     code = (

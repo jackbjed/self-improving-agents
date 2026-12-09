@@ -1,16 +1,21 @@
 """Held-out results across runs (aggregate.py), on made-up records."""
 
 import json
+import subprocess
+import sys
 
+import pytest
+
+from evo import config
 from evo.sim2sim import aggregate
 
+EPISODES = dict(test_id=30, ood_appearance=10, ood_mirrored=30, ood_dimensions=10, ood_physics=10)
 
-def root(tmp_path, name, results):
-    """results: {session: (condition, {split: successes}, total_usd)}"""
+
+def root(tmp_path, name, results, episodes=EPISODES, harness_failures=0):
+    """results: {session: (condition, {split: successes}, total_usd)}; a session is evaluated on
+    the splits its successes name (all of `episodes` if it names none)."""
     R = tmp_path / name
-    episodes = dict(
-        test_id=30, ood_appearance=10, ood_mirrored=30, ood_dimensions=10, ood_physics=10
-    )
     summary = {}
     for s, (cond, ok, usd) in results.items():
         d = R / "sessions" / s
@@ -27,8 +32,18 @@ def root(tmp_path, name, results):
                 )
             )
         )
+        if ok is None:  # (a session that was not evaluated)
+            continue
         summary[s] = dict(
-            splits={k: dict(successes=ok.get(k, 0), episodes=n) for k, n in episodes.items()}
+            splits={
+                k: dict(
+                    successes=ok.get(k, 0),
+                    episodes=n,
+                    endings=dict(harness_failure=harness_failures),
+                    valid=harness_failures == 0,
+                )
+                for k, n in episodes.items()
+            }
         )
     (R / "final_eval").mkdir(parents=True)
     (R / "final_eval" / "summary.json").write_text(json.dumps(summary))
@@ -49,13 +64,65 @@ def test_means_and_standard_deviations_over_runs(tmp_path):
     )
     t = aggregate.table(aggregate.runs([str(a), str(b)]))
     assert t["D"]["runs"] == ["a/D", "b/D_2"]
-    assert t["D"]["id"] == dict(mean=60.0, sd=14.1, n=2)  # 50 % and 70 %
-    assert t["D"]["overall"] == dict(mean=40.0, sd=14.1, n=2)  # 21/70 and 35/70: 30 % and 50 %
-    assert (
-        t["D"]["cost_usd"]["mean"] == 32.0
-        and t["B"]["overall"]["n"] == 1
-        and t["B"]["overall"]["sd"] == 0.0
+    assert t["D"]["id"] == dict(mean=60.0, sd=14.1, n=2, episodes=30)  # 50 % and 70 %
+    # 21/70 and 35/70: 30 % and 50 %
+    assert t["D"]["overall"] == dict(mean=40.0, sd=14.1, n=2, episodes=70)
+    assert t["D"]["cost_usd"] == dict(mean=32.0, sd=2.8, n=2)
+
+
+def test_one_run_has_no_standard_deviation(tmp_path):
+    a = root(tmp_path, "a", {"B": ("B", dict(test_id=3), 10.0)})
+    t = aggregate.table(aggregate.runs([str(a)]))
+    assert t["B"]["id"] == dict(mean=10.0, sd=None, n=1, episodes=30)
+    row = aggregate.markdown(t).splitlines()[2]
+    assert "| 10.0 (n=1) |" in row and "±" not in row
+
+
+def test_a_run_that_was_not_evaluated_is_not_in_the_rates(tmp_path):
+    """A cell says how many runs it is over: the group has two runs, its rates are of one."""
+    a = root(tmp_path, "a", {"D": ("D", dict(test_id=15), 30.0), "D_2": ("D", None, 50.0)})
+    t = aggregate.table(aggregate.runs([str(a)]))
+    assert t["D"]["runs"] == ["a/D", "a/D_2"]
+    assert t["D"]["id"] == dict(mean=50.0, sd=None, n=1, episodes=30)
+    assert t["D"]["cost_usd"] == dict(mean=40.0, sd=14.1, n=2)
+    row = aggregate.markdown(t).splitlines()[2]
+    assert row.startswith("| D | 2 |") and "50.0 (n=1)" in row and "40.0 ± 14.1 (n=2)" in row
+
+
+def test_the_headers_give_the_episodes_of_the_records(tmp_path):
+    small = dict(test_id=5, ood_appearance=5, ood_mirrored=5)
+    a = root(tmp_path, "a", {"B": ("B", dict(test_id=3), 10.0)}, episodes=small)
+    header = aggregate.markdown(aggregate.table(aggregate.runs([str(a)]))).splitlines()[0]
+    assert "overall (15)" in header and "ID (5)" in header and "| stress |" in header
+
+
+def test_runs_evaluated_on_different_numbers_of_episodes_are_refused(tmp_path):
+    a = root(tmp_path, "a", {"B": ("B", dict(test_id=3), 10.0)})
+    b = root(tmp_path, "b", {"B": ("B", dict(test_id=3), 10.0)}, episodes=dict(test_id=5))
+    with pytest.raises(aggregate.Refused, match="different numbers of episodes.*column id"):
+        aggregate.table(aggregate.runs([str(a), str(b)]))
+
+
+def test_an_evaluation_with_harness_failures_is_refused(tmp_path):
+    """Episodes that ended on a failure of the harness are not failures of the program: no rate is
+    made of them."""
+    a = root(tmp_path, "a", {"B": ("B", dict(test_id=3), 10.0)})
+    b = root(tmp_path, "b", {"D": ("D", {}, 10.0)}, harness_failures=10)
+    with pytest.raises(aggregate.Refused, match="b/D test_id: 10 of 30 episodes"):
+        aggregate.table(aggregate.runs([str(a), str(b)]))
+    p = subprocess.run(
+        [sys.executable, "-m", "evo.sim2sim.aggregate", str(a), str(b), "--out", tmp_path / "out"],
+        capture_output=True,
+        text=True,
+        cwd=config.ROOT,
     )
+    assert p.returncode == 1 and "invalid evaluations" in p.stderr
+    assert not (tmp_path / "out").exists()
+    # counted as failures only when that is asked for, and then the table says so
+    t = aggregate.table(aggregate.runs([str(a), str(b)]), count_harness_failures=True)
+    assert t["D"]["id"]["mean"] == 0.0 and t["D"]["harness_failures"] == 50
+    assert t["B"]["harness_failures"] == 0
+    assert "counted as failures: D: 50." in aggregate.markdown(t)
 
 
 def test_labels_and_an_explicit_selection(tmp_path):
@@ -65,3 +132,9 @@ def test_labels_and_an_explicit_selection(tmp_path):
     assert set(t) == {"B", "B-1000"} and t["B-1000"]["id"]["mean"] == 60.0
     sel = aggregate.table(aggregate.runs([str(a), f"{b}=B-1000"]), select={"chosen": ["B-1000/B"]})
     assert list(sel) == ["chosen"] and sel["chosen"]["runs"] == ["B-1000/B"]
+
+
+def test_a_selected_run_that_does_not_exist_is_refused(tmp_path):
+    a = root(tmp_path, "a", {"B": ("B", dict(test_id=3), 10.0)})
+    with pytest.raises(aggregate.Refused, match="not found: a/D, b/B"):
+        aggregate.table(aggregate.runs([str(a)]), select={"chosen": ["a/B", "b/B"], "x": ["a/D"]})

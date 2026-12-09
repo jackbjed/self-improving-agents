@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from evo import config, sandbox
+from evo import config, sandbox, services
 from evo.config import ROOT
 from evo.program_check import check_program
 from evo.sim2sim import api, practice_run
@@ -329,6 +329,17 @@ class DummyState:
         return dict(
             tcp_mm=[0.0, 0.0, 100.0], opening_mm=88.0, from_start_mm=0.0, from_start_deg=0.0
         )
+
+
+@pytest.mark.gpu
+def test_a_practice_episode_does_not_run_without_the_segmentation_service(tmp_path, monkeypatch):
+    """(It ran on without robot.segment: a practice episode that was not the target's.)"""
+    monkeypatch.setattr(services, "alive", lambda name, timeout=2.0: False)
+    (tmp_path / "world.py").write_text(FIXTURE)
+    (tmp_path / "program.py").write_text(HONEST)
+    with pytest.raises(RuntimeError, match="SAM3 text service does not answer"):
+        practice_run.episode(tmp_path / "world.py", 1, tmp_path / "program.py", tmp_path / "ep", "")
+    assert not (tmp_path / "ep" / "result.json").exists()
 
 
 def test_world_files():

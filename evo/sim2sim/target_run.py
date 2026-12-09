@@ -98,6 +98,8 @@ def episode(layout, program, out, task_text, public=None, segmenter=True, run_id
         else:
             with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
                 how = run_program(code, given, task_text, log)  # (in the sandbox: boxed/)
+        if seg is not None and seg.calls:
+            seg.require()  # (a service lost during the episode is not the program's failure)
         info = env.info()
         success = bool(env.success or info["success"])
         log.write(

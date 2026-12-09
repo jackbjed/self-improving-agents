@@ -761,8 +761,11 @@ def run_sandboxed(
     practice=False,
     world=None,
 ):
-    """One episode of the program in the sandbox -> its result (dict(ok=False, ended=...) if the
-    process gave none). scene: a scene dict (kept as out/scene.json) in place of the task's own;
+    """One episode of the program in the sandbox -> its result. If the process gave none:
+    dict(ok=False, ended=..., robot_s=None), with wall_clock_limit=True when it was stopped after
+    wall_s (the program used up its budget of computing: its failure) and no_result=True when it
+    crashed (the episode was not judged). scene: a scene dict (kept as out/scene.json) in place of
+    the task's own;
     world: a world's file (kept as out/world.py); practice: see the module's text; bridge: a
     SegmenterBridge (the program has robot.segment)."""
     from evo import sandbox
@@ -804,17 +807,26 @@ def run_sandboxed(
         devices=devices,
         extra_env={"MUJOCO_GL": "egl", "PYOPENGL_PLATFORM": "egl", "PYTHONPATH": str(config.ROOT)},
     )
-    why = ""
+    why, stopped = "", False
     try:
         with _slot():
             r = subprocess.run(full, capture_output=True, text=True, timeout=wall_s)
         if r.returncode != 0:
             why = f"the episode's process failed ({r.returncode}): {r.stderr.strip()[-400:]}"
     except subprocess.TimeoutExpired:
+        stopped = True
         why = f"stopped after {wall_s:.0f} s of wall time (a loop without robot commands?)"
     if (out / "result.json").exists():
         return json.loads((out / "result.json").read_text())
-    return dict(ok=False, task=task, seed=int(seed), ended=why or "no result", robot_s=None)
+    return dict(
+        ok=False,
+        no_result=not stopped,
+        wall_clock_limit=stopped,
+        task=task,
+        seed=int(seed),
+        ended=why or "no result",
+        robot_s=None,
+    )
 
 
 def parse_seeds(text):
