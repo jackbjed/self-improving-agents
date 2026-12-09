@@ -162,10 +162,11 @@ repository.
 
 **Protocol and dependencies**
 
-* **Sim2Real feedback is episodes-only.** In the reported feedback rounds the agent also received platform
-  documentation on the rig's controller and hardware (Section 4.1, "Setup"). That text is not released, so Sim2Real
-  runs made here follow a variant of the reported protocol
-  ([details](experiments/sim2real/README.md#the-feedback-protocol-of-this-release-episodes-only)).
+* **Sim2Real feedback.** The released implementation uses
+  execution episodes as feedback. The reported experiments
+  additionally included platform documentation describing
+  the robot's controller and hardware.
+  [Feedback protocol](experiments/sim2real/README.md#the-feedback-protocol-of-this-release-episodes-only).
 * **Sim2Real sweeping** is included; the report covers insertion only.
 * **The session texts** are kept word for word, including two Sim2Real passages about features this release handles
   differently (`robot.ask` images; a simulated final evaluation, which is not run automatically here).
