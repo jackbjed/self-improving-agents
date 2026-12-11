@@ -1,0 +1,225 @@
+[
+ {
+  "path": "standard/ada_evo_mpc/session_1",
+  "protocol": "standard",
+  "condition": "Ada-EVO-MPC",
+  "session": "AEVO_MPC_1r",
+  "files": {
+   "program.py": "3cec904a2afe057fcf3d57904c60d70bb9ef5a13ddbb98752e475b6f70b603b2",
+   "world.py": "e07b3bf2cf805c0754c939db7beb2352d1e82ff4ebfb88fcf4170b46c132f8e3"
+  },
+  "world_used_at_evaluation": true
+ },
+ {
+  "path": "standard/zero_shot",
+  "protocol": "standard",
+  "condition": "A",
+  "session": "A_1",
+  "files": {
+   "program.py": "585fa88b6b66c5d6504c9ca9615410c4968243bb1a30c0fe6fbd353621bc5981"
+  },
+  "world_used_at_evaluation": false,
+  "usage": {
+   "usd": 11.20409,
+   "wall_s": 4417.7,
+   "turns": 21,
+   "model": "claude-opus-5-5",
+   "cli_version": null,
+   "cost_basis": "API-equivalent (the CLI's own total where it gave one)"
+  }
+ },
+ {
+  "path": "standard/target_feedback/session_1",
+  "protocol": "standard",
+  "condition": "B",
+  "session": "B_1r",
+  "files": {
+   "program.py": "19eaca4a87dae389f512babc860ec95283033a6536b2d90df28df1d6acaef099"
+  },
+  "world_used_at_evaluation": false
+ },
+ {
+  "path": "standard/evo/session_1",
+  "protocol": "standard",
+  "condition": "EVO",
+  "session": "EVO_1r",
+  "files": {
+   "program.py": "820738e952485095a43189b852c8463c90ae85d17fe012a469295c91f151e55a",
+   "world.py": "20095e641124d59f6ff4191e4bc1262344be3fd26ef8fcd9c0c1ea89bc804570"
+  },
+  "world_used_at_evaluation": false
+ },
+ {
+  "path": "standard/evo_mpc/session_1",
+  "protocol": "standard",
+  "condition": "EVO-MPC",
+  "session": "EVO_MPC_1r",
+  "files": {
+   "program.py": "34b793390b2e8078894d931ef6cc4cbced77e441a1b448430c798d4277df7719",
+   "world.py": "a682358001078533b2c5e518db78087fa9934e4c56da3f0beed79c0e0a212827"
+  },
+  "world_used_at_evaluation": true
+ },
+ {
+  "path": "standard/starting_world.py",
+  "protocol": "standard",
+  "condition": "starting world",
+  "session": "build",
+  "files": {
+   "starting_world.py": "f37a03dac862481aef628412c883dab86f15e05c27c3d0e4b21978d31fa27104",
+   "starting_world_notes.md": "115e0ab38176150aaceb701371c288cc9d4c9cd8047e7590a21cfb214a0ad344"
+  },
+  "usage": {
+   "usd": 7.9727,
+   "wall_s": 1600.6,
+   "turns": 89,
+   "model": "claude-opus-5-5",
+   "cli_version": "2.1.331",
+   "cost_basis": "API-equivalent (the CLI's own total where it gave one)"
+  }
+ },
+ {
+  "path": "high_precision/ada_evo_mpc/session_1",
+  "protocol": "high_precision",
+  "condition": "Ada-EVO-MPC",
+  "session": "AEVO_MPC_1",
+  "files": {
+   "program.py": "9d22fd34f80a772eddc5ee3f46e21f1361f7f25d4c3576e73494ae3cb30029a3",
+   "world.py": "2d7d0feaaea895bcd5b005df271c0efa7e584abea59fcb7c31b130e453830b45"
+  },
+  "world_used_at_evaluation": true
+ },
+ {
+  "path": "high_precision/ada_evo_mpc/session_2",
+  "protocol": "high_precision",
+  "condition": "Ada-EVO-MPC",
+  "session": "AEVO_MPC_2",
+  "files": {
+   "program.py": "77923687ed0240863ec72374e5742cfa140130cbb2eb7e0e7bb12acc98c989c9",
+   "world.py": "c8c4b5b382d5406dcbc069763d709b4a02f4a5f3128ac4933b41c69a8354d408"
+  },
+  "world_used_at_evaluation": true
+ },
+ {
+  "path": "high_precision/zero_shot",
+  "protocol": "high_precision",
+  "condition": "A",
+  "session": "A_1",
+  "files": {
+   "program.py": "5d9b9008cd463866d327ebe42dfb53750c14a8552e00aafffc24e77a6f5143b3"
+  },
+  "world_used_at_evaluation": false,
+  "usage": {
+   "usd": 9.92402,
+   "wall_s": 3965.0,
+   "turns": 20,
+   "model": "claude-opus-5-5",
+   "cli_version": "2.1.331",
+   "cost_basis": "API-equivalent (the CLI's own total where it gave one)"
+  }
+ },
+ {
+  "path": "high_precision/target_feedback/session_1",
+  "protocol": "high_precision",
+  "condition": "B",
+  "session": "B_1",
+  "files": {
+   "program.py": "53352c275f566a2fb207a9a87afe98fb9663ff8f21c46f4bf7e3d010cc0ea74c"
+  },
+  "world_used_at_evaluation": false
+ },
+ {
+  "path": "high_precision/target_feedback/session_2",
+  "protocol": "high_precision",
+  "condition": "B",
+  "session": "B_2",
+  "files": {
+   "program.py": "a3ced116c6f664795961977e1b8953e242395562c4bfff4370454addac182343"
+  },
+  "world_used_at_evaluation": false
+ },
+ {
+  "path": "high_precision/fixed_world/session_1",
+  "protocol": "high_precision",
+  "condition": "C",
+  "session": "C_1",
+  "files": {
+   "program.py": "9f7e646440a98efa45413a348a4eabcdd364e9661d95643c77af9ad13f9590a9",
+   "world.py": "../../starting_world.py"
+  },
+  "world_used_at_evaluation": false
+ },
+ {
+  "path": "high_precision/fixed_world/session_2",
+  "protocol": "high_precision",
+  "condition": "C",
+  "session": "C_2",
+  "files": {
+   "program.py": "a7bd905311b3b28f11297cd02787b894cecd5ece96ce0ff0583b8fde47767e8c",
+   "world.py": "../../starting_world.py"
+  },
+  "world_used_at_evaluation": false
+ },
+ {
+  "path": "high_precision/evo/session_1",
+  "protocol": "high_precision",
+  "condition": "EVO",
+  "session": "EVO_1",
+  "files": {
+   "program.py": "b0d2bd91cd91b317bd016323736301e3a8ca06f48d95ae993e0151f2fe4026ed",
+   "world.py": "bf9c65662554125bcf0a4bee808bca53b665843d3a09fa099fbe86a49ccdaddb"
+  },
+  "world_used_at_evaluation": false
+ },
+ {
+  "path": "high_precision/evo/session_2",
+  "protocol": "high_precision",
+  "condition": "EVO",
+  "session": "EVO_2",
+  "files": {
+   "program.py": "8ee5f2b957058edc0b33daa5c4230c759b48c54b1629072fca275deab0e4e17a",
+   "world.py": "a154df19e908e70c7939ca08df8541056e22867931227808e812b9527eff40aa"
+  },
+  "world_used_at_evaluation": false
+ },
+ {
+  "path": "high_precision/evo_mpc/session_1",
+  "protocol": "high_precision",
+  "condition": "EVO-MPC",
+  "session": "EVO_MPC_1",
+  "files": {
+   "program.py": "f4014b8bb710217ccb9a62b84a2f28652d6b372e8f7cf547b572470533aa65a9",
+   "world.py": "47d4415eb8ce186c03ec626feb5caffbd576085198efed44db07312a5d2438dc"
+  },
+  "world_used_at_evaluation": true
+ },
+ {
+  "path": "high_precision/evo_mpc/session_2",
+  "protocol": "high_precision",
+  "condition": "EVO-MPC",
+  "session": "EVO_MPC_2",
+  "files": {
+   "program.py": "bd81bb047a78056dd46d51afd4a32dd49ce83de41cbf3b12176c5cf7ad4b5a9d",
+   "world.py": "5458c3a5a32a73dc77a6f9257df5ee8d5841a44985f66db6642ef52cf6c87934"
+  },
+  "world_used_at_evaluation": true
+ },
+ {
+  "path": "high_precision/starting_world.py",
+  "protocol": "high_precision",
+  "condition": "starting world",
+  "session": "build",
+  "files": {
+   "starting_world.py": "af1c4f4459d4d8006e3765810636ac83c63d21454fadbf5b67c85636a8ddef1e",
+   "starting_world_notes.md": "ae28b0b02a88f59f3e7b69923896d05cea16adb3a5caf5ec25821694f11f674c"
+  },
+  "usage": {
+   "usd": 5.78847,
+   "wall_s": 1307.8,
+   "turns": 55,
+   "model": "claude-opus-5-5",
+   "cli_version": "2.1.331",
+   "cost_basis": "API-equivalent (the CLI's own total where it gave one)"
+  }
+ }
+]

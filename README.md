@@ -1,94 +1,59 @@
-# EVO: Self-Improving Embodied Agents With Evolving Worlds
+# EVO: Evolving World Models for Embodied Self-Improvement
 
-The code of the project report, *EVO: Self-Improving Embodied Agents With Evolving Worlds*, by Jack B.
-Jedlicki. Sections, figures and tables cited
-below are the report's.
+The code of the project report *EVO: Evolving World Models for Embodied Self-Improvement* (Jack B. Jedlicki).
 
-EVO is an agentic system in which a coding agent improves a robot skill by revising both the **skill program** and the
+EVO is a framework in which a coding agent improves a robot skill by revising both the **skill program** and the
 **simulated practice worlds** it tests the program in, using sparse execution feedback from a target: a physical robot
-(Sim2Real) or another simulator (Sim2Sim). There are no demonstrations and no model-weight updates.
+(Sim2Real) or another simulator (Sim2Sim). There are no demonstrations and no model-weight updates. Two extensions keep
+the agent's world at execution time:
+
+* **EVO-MPC**: the program may query its own MuJoCo world while it runs on the target, simulating candidate actions
+  before executing one (model-predictive control with an agent-written simulator); the world's physics are fixed within
+  an episode.
+* **Ada-EVO-MPC**: as EVO-MPC, but the program may also revise the world's physical parameters online, e.g. by
+  replaying executed actions under candidate frictions.
 
 ```
-           inner loop (one development session)                     outer loop (between sessions)
-  ┌──────────────────────────────────────────────────────┐
-  │ coding agent ──write program / world──► practice      │   final submit     ┌──────────────────┐
-  │ (Claude Code,   ◄──results, images,──── (MuJoCo, the  │ ─────────────────► │ target: frozen   │
-  │  headless)        true state, verdict    agent's      │                    │ program on the   │
-  │                                          worlds)      │ ◄───────────────── │ robot / ManiSkill│
-  └──────────────────────────────────────────────────────┘  recorded episodes └──────────────────┘
+        inner loop: one development session                          outer loop: between rounds
+  ┌───────────────────────────────────────────────────────┐
+  │ coding agent ──writes program, world──► practice       │  submission    ┌──────────────────────────┐
+  │ (Claude Code,  ◄──results, images,────── (MuJoCo, the   │ ─────────────► │ target: the frozen        │
+  │  headless)       true state, verdict     agent's worlds)│ ◄───────────── │ program on the robot or   │
+  └───────────────────────────────────────────────────────┘  recorded       │ in ManiSkill (EVO-MPC:    │
+                                                              episodes       │ + its own world model)    │
+                                                                             └──────────────────────────┘
 ```
 
-* A **program** is one Python file, `run(robot, task)`, using only the robot's cameras and the arm's measurements. The
-  same file runs in practice and on the target, in a sandbox (no network, no files, restricted imports).
-* A **world** is also written in restricted Python. It defines the scene
-(objects, geometry, mass, friction, camera noise and calibration errors),
-can modify the simulated robot's behavior, and can specify its own task
-description and success criterion. Worlds are seeded, so every episode can be replayed.
-* The agent runs in an isolated, headless Claude Code session: file tools confined to its workspace, and the session's
-  command (Sim2Sim: an MCP tool, with no shell; Sim2Real, as in the reported experiments: a Bash tool allowed only that
-  command, though the CLI may still run read-only commands such as `ls`). A launcher outside the agent enforces the
-  budget and the wall-clock limit.
+A **program** is one Python file, `run(robot, task)`, that uses only the robot's cameras and the arms' measurements;
+the same file runs in practice and on the target, in a sandbox (no network, no files, restricted imports). A **world**
+is restricted Python too: it builds the scene (objects, geometry, mass, friction, camera noise) and may define its own
+task and success check. The agent runs in an isolated, headless Claude Code session whose file tools are confined to
+its workspace; a launcher outside the agent enforces the budget and the time limit.
 
-## Repository
+## Experiments
 
-```
-evo/
-  config.py           machine settings (configs/local.yaml)
-  claude_code.py      the Claude Code CLI shared by the launchers: its command line, credential and version, the
-                      workspace check, the prices
-  services.py         the GPU services; sam3_server.py: the text-prompted SAM3 service
-  sandbox.py          the program sandbox (bubblewrap); segmentation.py: robot.segment's client
-  program_check.py    the syntax check of agent-written programs and worlds (imports, names, attributes)
-  sim2real/           the practice simulator (sim/), development sessions (session.py, claude.py, prompts/), feedback
-                      packs (feedback.py), physical runs (real/), the no-simulator baseline (no_sim.py), evaluate.py
-  sim2sim/            MuJoCo practice and the ManiSkill 3 target (sweep_blocks), conditions A-F and B-1000 (launch.py),
-                      held-out evaluation (evaluate.py) and aggregation (aggregate.py)
-experiments/          per experiment: task texts, settings, scene sets, and the commands (README.md)
-configs/              local.example.yaml (machine settings), services.yaml
-assets/               manifests of the files fetched into external/ (not redistributed)
-envs/                 requirements of the separate environments (SAM3, ManiSkill, asset conversion, robot client);
-                      locks/: every package of a clean installation
-scripts/              setup_env.sh (environments), fetch_assets.py (external files)
-tests/
-```
+| Experiment | Report | Code | Commands |
+|---|---|---|---|
+| Sim2Sim object pushing: EVO, EVO-MPC, Ada-EVO-MPC, Oracle-MPC, ablations, stress test, prediction diagnostics; standard (90 %) and high-precision (95 %) protocols | §3.2–3.3, §4.2–4.4, App. A, D–I | `evo/sim2sim/push_object/`, `evo/world_model/` | [experiments/sim2sim/push_object](experiments/sim2sim/push_object/README.md) |
+| Sim2Sim sweeping (RoboDojo `sweep_blocks`), conditions A–F and B-1000 | §4.1, App. B | `evo/sim2sim/` | [experiments/sim2sim](experiments/sim2sim/README.md) |
+| Sim2Real insertion on a Franka Panda: EVO, fixed-simulator and no-simulator baselines | §4.1, App. C | `evo/sim2real/` | [experiments/sim2real](experiments/sim2real/README.md) |
 
-## What is public
-
-| part | runs from public sources | also needs |
-|---|---|---|
-| Sim2Sim: every condition, evaluation, aggregation | yes | a Claude Code credential for the sessions |
-| Sim2Real: practice simulator, sessions, simulated evaluation, the example below | no | the lab's rig model (see below) |
-| Sim2Real: physical runs | no | the lab's rig, its arm server and files |
-
-The Sim2Real files listed in `assets/*.yaml` with `local:` (the rig's model and meshes, its depth-camera model and
-kinematic limits, the real-robot client) belong to the lab's own projects and are not yet cleared for redistribution:
-`scripts/fetch_assets.py` copies them from local checkouts named in `configs/local.yaml` (`sources:`). Sim2Sim uses none
-of them. Third-party material: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-## Requirements
-
-* Linux with [bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`, unprivileged user namespaces) for the
-  program sandbox, `ffmpeg`, `python3`, and [uv](https://docs.astral.sh/uv/) to create the environments.
-* An NVIDIA GPU, with a driver for CUDA 12.8 (the SAM3 environment's PyTorch wheels) and Vulkan (ManiSkill's SAPIEN
-  renderer); MuJoCo renders with EGL.
-* About 20 GB of disk: the environments (mostly PyTorch and CUDA wheels, under `.uv/`), the assets, the SAM3 weights.
-* The SAM3 weights: [`facebook/sam3`](https://huggingface.co/facebook/sam3) is gated (accept its terms on Hugging Face).
-* Only for development sessions, the one paid part: the [Claude Code](https://docs.claude.com/en/docs/claude-code) CLI
-  and a file holding a credential, named in `configs/local.yaml`: a subscription token (`claude setup-token`) or an
-  Anthropic API key. The experiments used `claude-opus-5-5` at effort `xhigh` (Claude Code 2.1.331). The sessions'
-  command line (`evo/claude_code.py`) is written for that version's flags: the launchers say so at the start when
-  another version is installed, and each session's record holds the version the CLI reported.
+The object-pushing experiments can be run, evaluated and recomputed from public sources (below). Sweeping runs from
+public sources too. Sim2Real needs the lab's rig model and robot.
 
 ## Installation
 
-From the repository root:
+Linux with [bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`, unprivileged user namespaces) for the
+program sandbox, `ffmpeg`, `python3` and [uv](https://docs.astral.sh/uv/); an NVIDIA GPU with a driver for CUDA 12.8 and
+Vulkan (ManiSkill's renderer); about 20 GB of disk. The SAM3 weights ([`facebook/sam3`](https://huggingface.co/facebook/sam3))
+are gated: accept their terms on Hugging Face first. From the repository root:
 
 ```bash
 scripts/setup_env.sh                              # .venv: Python 3.11, MuJoCo 2.3.7, this package, the test tools
 scripts/setup_env.sh maniskill                    # envs/.maniskill: the Sim2Sim target (ManiSkill 3)
-scripts/setup_env.sh usd                          # envs/.usd: converting RoboDojo's assets
-scripts/setup_env.sh sam3                         # envs/.sam3: the SAM3 service
-cp configs/local.example.yaml configs/local.yaml  # GPU, workspaces, credential file: the defaults suit one GPU
+scripts/setup_env.sh usd                          # envs/.usd: converting RoboDojo's assets (once)
+scripts/setup_env.sh sam3                         # envs/.sam3: the SAM3 segmentation service
+cp configs/local.example.yaml configs/local.yaml  # interpreters, GPU, workspaces, credential file
 
 # public assets (MuJoCo Menagerie, RoboDojo) into external/, at pinned revisions; the lab-only groups are skipped
 .venv/bin/python scripts/fetch_assets.py
@@ -96,70 +61,112 @@ envs/.usd/bin/python evo/sim2sim/sweep_blocks/extract_assets.py --robodojo exter
 envs/.maniskill/bin/python -m evo.sim2sim.sweep_blocks.looks --make-textures
 .venv/bin/python -m evo.sim2sim.x5.build
 
-# the SAM3 text service (programs call robot.segment)
 envs/.sam3/bin/hf auth login
 envs/.sam3/bin/hf download facebook/sam3 --revision 3c879f39826c281e95690f02c7821c4de09afae7
-.venv/bin/python -m evo.services start sam3_text  # (stop sam3_text, status)
+.venv/bin/python -m evo.services start sam3_text  # programs call robot.segment (stop: ... stop sam3_text)
 ```
 
-The experiments' READMEs write `python` for `.venv/bin/python` (or activate `.venv`).
+`scripts/setup_env.sh NAME --locked` (`core` for `.venv`) installs exactly the package versions in `envs/locks/`, the
+ones the object-pushing experiments ran with (apart from three utility packages: hf-xet, jedi, parso).
+Development sessions (the only paid part) also need the [Claude Code](https://docs.claude.com/en/docs/claude-code) CLI
+and a credential file named in `configs/local.yaml`; the experiments used `claude-opus-5-5` at effort `xhigh` with
+Claude Code 2.1.331. Nothing else here calls a model.
 
-`pyproject.toml` and `envs/*.txt` pin the direct dependencies at the versions the experiments ran with; the packages
-those depend on are resolved at installation. `envs/locks/` lists every package of a clean installation made on
-2026-12-08, the one this release's tests were run with (it is not a record of the experiments' environments).
-`scripts/setup_env.sh NAME --locked` (`core` for `.venv`) installs exactly those versions.
+## Quickstart: a frozen EVO-MPC controller
 
-## Quickstart: a Sim2Sim pipeline test (no model calls)
-
-This checks that the installation and the execution pipeline work. It evaluates no learned or agent-written policy,
-and its numbers say nothing about EVO.
+The high-precision EVO-MPC controller of session 1, as evaluated in the report, on two development scenes: the program
+runs on the ManiSkill target and queries its own MuJoCo world model before each push. No model call; a few minutes on
+one GPU.
 
 ```bash
-# the target simulator: the scripted sweeping reference on the example scene (it reads the true state; it is the
-# harness's solvability check, never given to an agent)
-envs/.maniskill/bin/python -m evo.sim2sim.sweep_blocks.reference_sweep experiments/sim2sim/sweep_blocks/scenes/example/ep_00.json
+P=experiments/sim2sim/push_object
+.venv/bin/python -I -m evo.world_model.evaluate \
+    --program $P/programs/high_precision/evo_mpc/session_1 --config $P/configs/high_precision/evo_mpc.json \
+    --scenes $P/scenes/development/dev --n 2 --variants final disabled --out runs/quickstart
+.venv/bin/python -I -m evo.world_model.aggregate runs/quickstart
+```
 
-# the whole pipeline, with Claude Code replaced by a scripted stand-in (no model call, no credential)
+`final` runs the controller with its world model, `disabled` with every world-model call raising (its analytical
+fallback). Each episode's folder holds the judge's verdict (`result.json`), every robot command and world-model call
+with the true object positions (`output.txt`), the world model's predictions (`wm_log.jsonl`) and videos.
+
+A lighter check of the development pipeline, with Claude Code replaced by a scripted stand-in that plays every session
+the same way (it writes a placeholder program, so 0 successes are expected):
+
+```bash
 export EVO_CLAUDE_CMD=$PWD/tests/sim2sim/fake_claude.py
-.venv/bin/python -m evo.sim2sim.launch prepare  --root runs/quickstart --config experiments/sim2sim/sweep_blocks/configs/main.json
-.venv/bin/python -m evo.sim2sim.launch init     --root runs/quickstart
-.venv/bin/python -m evo.sim2sim.launch run      --root runs/quickstart --cond D
-.venv/bin/python -m evo.sim2sim.launch evaluate --root runs/quickstart --splits ood_appearance
-.venv/bin/python -m evo.sim2sim.aggregate runs/quickstart --out runs/quickstart/table
+.venv/bin/python -m evo.sim2sim.launch prepare  --root runs/pipeline --config experiments/sim2sim/sweep_blocks/configs/main.json
+.venv/bin/python -m evo.sim2sim.launch init     --root runs/pipeline
+.venv/bin/python -m evo.sim2sim.launch run      --root runs/pipeline --cond D
 unset EVO_CLAUDE_CMD
 ```
 
-About a minute on one GPU. The first command runs a scripted controller that reads the simulator's true state (the
-harness's solvability check, never given to an agent); it prints `"solved": true`. The rest runs the launcher with a
-scripted stand-in for Claude Code, which plays every session the same way (one world saved and checked, one practice
-episode, one submission to the target, then `finish`) and writes a fixed placeholder program that moves one arm and
-does not attempt the task: the table's 0 successes are expected. The test shows that every stage runs and leaves the
-records a real session leaves: `runs/quickstart/sessions/D/` (see
-[experiments/sim2sim/README.md](experiments/sim2sim/README.md#what-a-session-record-holds)). Without `EVO_CLAUDE_CMD`,
-`init` and `run` start real, paid sessions.
+## Evaluating the generated programs
 
-## Experiments
+`experiments/sim2sim/push_object/programs/` holds every object-pushing program the report evaluates (16: the shared
+zero-shot program and the final program of each development session, per protocol), with their worlds and a manifest of
+hashes, protocols, conditions and sessions. They were written by the coding agent during the development sessions and
+are kept byte for byte as evaluated: they are experimental artifacts, excluded from this repository's formatting and
+lint checks. The [object-pushing README](experiments/sim2sim/push_object/README.md) gives the commands for every
+evaluation variant (without simulation, the dynamics lock, the pinned-parameter ablations, the stress test, Oracle-MPC
+and shadow runs).
 
-* [Sim2Sim](experiments/sim2sim/README.md): sweep_blocks with two ARX X5 arms; MuJoCo practice, ManiSkill 3 target;
-  conditions A, B, C, EVO, E, F and B-1000; held-out evaluation and aggregation.
-* [Sim2Real](experiments/sim2real/README.md): insertion and sweeping on a Franka Panda; EVO, the fixed-simulator and
-  no-simulator baselines; the feedback protocol of this release and how it differs from the report's.
+## Recomputing the results
 
-A Sim2Real example in simulation, with no model involved (it needs the lab's rig model, so it does not run from public
-sources): a hand-written world (a block to push) and a program that pushes it, on six seeded episodes.
+Three levels, with different requirements:
 
-```bash
-.venv/bin/python -m evo.sim2real.evaluate sim --program experiments/sim2real/example/program.py \
-    --world experiments/sim2real/example/world.py --seeds 1-6 --out runs/example
-# runs/example/summary.json: 6/6; runs/example/program_in_world/s1 .. s6/: result.json (the world's verdict),
-# output.txt (every robot command, with the true positions), final.jpg
+1. **Running a frozen controller** (above): any machine with the installation; episodes are not bit-reproducible
+   (below).
+2. **Reproducing the procedure**: new development sessions with the same configurations, starting artifacts and scene
+   sets (`evo.world_model.launch`, `evo.sim2sim.launch`); each session writes a new program, so results are new draws,
+   to be compared with the report's as distributions over sessions.
+3. **Recomputing the reported numbers**: the object-pushing tables are regenerated from per-episode summaries of the
+   completed evaluations in `experiments/sim2sim/push_object/results/`, without sessions or GPU evaluations. The
+   historical sweeping and insertion records are not part of this repository.
+
+## Repository
+
+```
+evo/
+  config.py, services.py, sandbox.py, segmentation.py, sam3_server.py, program_check.py, claude_code.py
+                      machine settings, GPU services, the program sandbox, SAM3, the syntax check, the Claude Code CLI
+  sim2sim/            MuJoCo practice and the ManiSkill 3 target: launcher, sessions, conditions, evaluation;
+    sweep_blocks/     the sweeping task
+    push_object/      the object-pushing task: scenes, judge, agent-facing texts, the stress-test variant
+  world_model/        EVO-MPC and Ada-EVO-MPC: the world-model server and client, the session adapter, episodes with
+                      the world model, evaluation variants and ablations;
+    oracle/           Oracle-MPC, shadow runs and the prediction diagnostics (evaluation only)
+  sim2real/           the practice simulator, sessions, feedback packs, physical runs, the no-simulator baseline
+experiments/          per experiment: configurations, scene sets, agent-facing texts, frozen programs, commands
+configs/  assets/  envs/  scripts/  tests/
 ```
 
-## This release and the reported experiments
+## Reproducibility and limitations
 
-The code, settings, task texts, prompts and frozen scene sets are those of the reported experiments, with the
-differences below. The report's numbers were not recomputed with this release; its records are not in this
-repository.
+* The world-model budget is wall-clock time (600 s of computing per episode, checked when a call starts), and several
+  generated controllers adapt their search to how long their calls take. Episodes are therefore not reproducible run to
+  run, and success can depend on the machine's load; the report's evaluations ran on a shared 64-core workstation.
+* The object-pushing experiments were run with an earlier arrangement of this code: two experiment trees that imported
+  this package (`evo`) at commit 711953f and added the task, the world model and the evaluation code, which now live in
+  `evo/sim2sim/push_object/` and `evo/world_model/`. Everything an agent or a controller reads (programs, worlds,
+  prompts, documents, scenes) is byte-identical to what those experiments used, the configurations hold the same
+  settings (the standard ones list only the held-out splits that were evaluated), and recorded world-model calls and
+  re-run episodes of the frozen controllers give the same results with this code as with the earlier one, up to the
+  load dependence above.
+* The sweeping and insertion code was released after those experiments, with the differences listed
+  [below](#sweeping-and-insertion-this-release-and-the-reported-experiments); their reported numbers were not recomputed
+  with this release, and their records are not in it.
+* EVO-MPC and Ada-EVO-MPC reach evo's Sim2Sim launcher through a run-time adapter (`evo/world_model/adapter.py`) that
+  replaces a few `evo.sim2sim` functions inside the world-model processes, not through extension points of
+  `evo.sim2sim`.
+* SAM3 is gated, ManiSkill needs Vulkan, and Sim2Real needs the lab's files (`assets/*.yaml` groups with `local:`),
+  which are not redistributed.
+
+## Sweeping and insertion: this release and the reported experiments
+
+For the sweeping and insertion experiments, the code, settings, task texts, prompts and frozen scene sets are those
+of the reported experiments, with the differences below. Their numbers were not recomputed with this release, and their
+records are not in this repository. (The object-pushing experiments are described above and in their own README.)
 
 **Protocol and dependencies**
 
@@ -208,38 +215,24 @@ counted exactly as the report's were.
   Sim2Sim session's audit of its agent's tool calls now also lists Glob patterns that can match outside the
   workspace.
 
-## Reproducing the results
-
-**The procedure, from scratch.** Every reported condition can be launched, evaluated and aggregated with the commands
-in the experiments' READMEs: Sim2Sim from public sources, Sim2Real with the lab's files and rig and the episodes-only
-feedback above. New sessions write new programs: the model's sampling makes each session different, so a reproduction
-gives new numbers, to be compared with the report's as distributions over runs (Table 1 gives means and standard
-deviations over one to four runs per condition). Only the sessions use a paid model.
-
-**The historical numbers.** This repository holds no recorded sessions, programs, episodes or results. The report's
-numbers come from archived records kept outside it, and none of them has been reproduced from scratch with this
-release: no paid session was run in preparing it. Given an archived final program, `python -m evo.sim2sim.evaluate`
-re-runs its held-out Sim2Sim episodes, which are deterministic (with the SAM3 caveat in
-[experiments/sim2sim/README.md](experiments/sim2sim/README.md#evaluation-and-aggregation)). Physical Sim2Real results
-can only be re-measured on the rig.
-
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest
+.venv/bin/python -m pytest          # -rs: why a test was skipped
 ```
 
-Tests marked `gpu` need bubblewrap and an NVIDIA GPU, `sam3` the running SAM3 service, `lab` the lab's internal files;
-the Sim2Sim simulator tests also need the ManiSkill environment and converted assets. Tests whose requirements are
-missing are skipped and say why (`pytest -rs`). No test calls a model: the sessions are played by scripted stand-ins for
-the Claude Code CLI (`tests/*/fake_claude.py`, through `EVO_CLAUDE_CMD`) that use the real launchers, sandboxes and
-simulators.
+Tests marked `gpu` need bubblewrap and an NVIDIA GPU, `sam3` the running SAM3 service, `lab` the lab's files. No test
+calls a model: sessions are played by scripted stand-ins for the Claude Code CLI (`tests/*/fake_claude.py`).
 
-What the tests do not cover: no test runs a paid session or the physical robot, and no program in the tests solves a
-task from camera images (the scripted sweeping reference reads the true state). The Sim2Real simulator and session
-tests need the lab's rig model, so from public sources only the Sim2Sim tests and the Sim2Real tests of counting,
-feedback packs, the scene and world rules and the syntax check run. The tests that start a session make the agents'
-workspaces under the temporary directory, where the launchers' workspace check applies: they fail if that directory
-lies in a tree with a `.claude` folder or an instruction file such as `CLAUDE.md` (set `TMPDIR` elsewhere).
+## Acknowledgments and provenance
 
-This repository has no licence yet.
+The Sim2Sim target builds on RoboDojo's `sweep_blocks` task and assets and on ManiSkill 3; the practice simulator on
+MuJoCo and MuJoCo Menagerie; segmentation on SAM3. Third-party material and its licences:
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Claude Code (Opus 5.5 and Fable 5.2) were used to assist with code generation.
+
+## Licence
+
+Apache License 2.0 ([LICENSE](LICENSE)), copyright 2026 Jack B. Jedlicki. Third-party material keeps its own licences
+and notices ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).

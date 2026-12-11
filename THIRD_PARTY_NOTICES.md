@@ -1,20 +1,25 @@
 # Third-party notices
 
-This repository's own code has no licence yet. It includes material derived from the third-party works below, whose
-notices are kept here, and it fetches further third-party files without redistributing them.
+This repository's own code is licensed under the Apache License 2.0 ([LICENSE](LICENSE)). It includes material derived
+from the third-party works below, which keeps its own licences and whose notices are kept here, and it fetches further
+third-party files without redistributing them.
 
 ## Included, derived from third-party works
 
 **RoboDojo** (code, <https://github.com/robodojo-benchmark/RoboDojo>, MIT License, copyright notice below). The Sim2Sim
 task is rebuilt from RoboDojo's `sweep_blocks`: its instruction and scoring text (`evo/sim2sim/task.py`, repeated in
 the agents' documents), and the robot's, scene's, cameras' and success test's parameters (`evo/sim2sim/x5/`,
-`evo/sim2sim/sweep_blocks/env.py`, `evo/sim2sim/mj.py`).
+`evo/sim2sim/sweep_blocks/env.py`, `evo/sim2sim/mj.py`). The object-pushing target (`evo/sim2sim/push_object/env.py`)
+reuses that environment's robot, control, table and cameras.
 
 **RoboDojo assets** (Hugging Face dataset `RoboDojo-Benchmark/RoboDojo`, revision 35ab585, Apache License 2.0, text
 below). The scene files in `experiments/sim2sim/sweep_blocks/scenes/` are RoboDojo evaluation layouts
 (`Assets/Eval_Layout/RoboDojo/arx_x5/0/sweep_blocks_4.json`) modified by the scene generator (`evo/sim2sim/scenes.py`,
 `evo/sim2sim/sweep_blocks/panel.py`): the objects' poses and colours, the table's look and, in the stress splits, sizes,
-masses and frictions are changed.
+masses and frictions are changed. The object-pushing scene files in `experiments/sim2sim/push_object/scenes/` start
+from the same layout (its robot, cameras and table), with a generated letter-shaped object and target area in place of
+the blocks and tools (`evo/sim2sim/push_object/scene_gen.py`). `evo/sim2sim/push_object/data/home_view.jpg` is a
+ManiSkill rendering of the robot and table assets, and `home_mask.png` is derived from it.
 
 ## Fetched, not redistributed
 

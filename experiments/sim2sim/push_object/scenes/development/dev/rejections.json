@@ -1,0 +1,26 @@
+{
+ "split": "dev",
+ "scenes_kept": 45,
+ "draws": 517,
+ "thrown_by_rule": {
+  "reach": 131,
+  "withheld_pair": 117,
+  "in_view": 125,
+  "on_table": 51,
+  "clear_of_robot": 102,
+  "not_hidden": 106
+ },
+ "per_shift": {
+  "kept": {
+   "None": 45
+  },
+  "draws": {
+   "None": 517
+  }
+ },
+ "draws_per_friction_class": {
+  "grippy": 415,
+  "slippery": 102
+ },
+ "note": "a draw can break several rules (each is counted); the rule that needs the simulator (settles) is tested only on draws that met the others"
+}

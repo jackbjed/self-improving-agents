@@ -1,7 +1,7 @@
 # Sim2Real: MuJoCo practice, a physical Franka Panda as the target
 
-Two tasks, each a directory here. The accompanying project report covers insertion only (Section 4.1, Figs. 1(b),
-2-4 and 8-10, Appendices A and B.1); the sweeping task's files are included, but its runs are not reported.
+Two tasks, each a directory here. The accompanying project report covers insertion only (Section 4.1, Appendix C,
+Figs. 4-6); the sweeping task's files are included, but its runs are not reported.
 
 | task | `task.txt` (round 0) | `task_feedback.txt` (feedback rounds) | `real.yaml` (physical runs) |
 |---|---|---|---|
@@ -19,8 +19,8 @@ A round is one development session (`evo.sim2real.claude`), then physical evalua
 Outputs go under `runs/` (gitignored). Below, `T=insertion` (or `sweeping`) and `R=runs/sim2real/$T`.
 
 The agent's tools in a session: the file tools, confined to its workspace, and Bash with only the session's practice
-command allowed (`--allowedTools`), as in the reported experiments. The report (Section 3) describes this as no other
-shell access; the CLI may still run read-only commands such as `ls` without asking, which is why the Sim2Sim sessions
+command allowed (`--allowedTools`), as in the reported experiments. This is not a complete shell restriction: the
+CLI may still run read-only commands such as `ls` without asking, which is why the Sim2Sim sessions
 have no shell at all.
 
 Each command below is marked: **PAID** (a Claude Code session), **[sim]** (simulation only), **[rig]** (uses the
@@ -46,8 +46,8 @@ names are what the agent sees.
 
 A session is limited by its budget of model use (`--budget-usd`) and by time (`--max-hours`). **Practice episodes are
 not capped**: the agent's brief says that simulation is free, and nothing in the session counts episodes against a
-limit. The report's Algorithm 1 shows a practice budget; for Sim2Real the numbers of practice episodes it gives are
-counts of what the sessions ran, not caps (Sim2Sim does cap them: 300 simulator episodes).
+limit. The report's Algorithm 1 shows a practice budget; Sim2Real sessions have none (Sim2Sim caps practice at 300
+simulator episodes).
 
 ## Physical runs
 
@@ -118,16 +118,15 @@ rig's limits above.
 
   Each attempt's writer is limited by `--max-usd` (default 5) and `--max-minutes` (default 40), or by one budget over
   all attempts (`--budget-usd`). The command above sets none of them, so it runs with the defaults. The command lines
-  of the reported baseline runs are not in this repository, and the report gives 74 minutes for the first program,
-  which the 40-minute default does not allow: the reported runs used other limits, which only their archived records
-  can tell. A record made with this release holds its own limits and command lines (`summary.json`:
+  of the reported baseline runs are not in this repository, and their limits may differ from these defaults: only
+  their archived records can tell. A record made with this release holds its own limits and command lines (`summary.json`:
   `max_usd_per_attempt`, `max_minutes_per_attempt`, `budget_usd`, `commands`).
 
 ## Evaluation
 
 ```bash
 # [sim] a program in a world on fresh seeds, judged by the world's own success(); with --session, every saved version
-# (versions 0 to N) in each of the session's worlds K1, K2 (worlds/wNN.py), as in the report's Fig. 2
+# (versions 0 to N) in each of the session's worlds K1, K2 (worlds/wNN.py), as in the report's Fig. 4
 python -m evo.sim2real.evaluate sim --session $R/evo_r1 --versions 0-N --worlds K1,K2 --seeds 2001-2030 --out $R/matrix
 python -m evo.sim2real.evaluate sim --program $R/evo_r1/program.py --world $R/evo_r1/worlds/wNN.py --seeds 2001-2030 --out $R/eval
 
@@ -154,7 +153,7 @@ How episodes are counted:
   there are (`intervened`, `no_verdict`).
 
 Keeping episodes without a result out of the rates is a correction made after the reported experiments
-([what changed](../../README.md#this-release-and-the-reported-experiments)); real runs are counted as they were.
+([what changed](../../README.md#sweeping-and-insertion-this-release-and-the-reported-experiments)); real runs are counted as they were.
 
 ## The feedback protocol of this release (episodes only)
 

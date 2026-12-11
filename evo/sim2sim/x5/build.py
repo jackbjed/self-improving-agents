@@ -8,6 +8,7 @@ model no arm geom touches another.
 
     python -m evo.sim2sim.x5.build            (the MuJoCo part needs the core environment)"""
 
+import argparse
 import copy
 import xml.etree.ElementTree as ET
 
@@ -249,4 +250,9 @@ def main():
 
 
 if __name__ == "__main__":
+    argparse.ArgumentParser(
+        description="Builds the two-arm X5 description for both simulators: "
+        "external/sim2sim/x5/generated/dual_x5.urdf (ManiSkill) and dual_x5.xml "
+        "(MuJoCo, core environment)."
+    ).parse_args()
     main()

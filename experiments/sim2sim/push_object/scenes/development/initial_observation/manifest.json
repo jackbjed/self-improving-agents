@@ -1,0 +1,55 @@
+{
+ "benchmark": "push_object",
+ "split": "initial_observation",
+ "generator": "push_object-gen-3",
+ "judge": "push_object-judge-2",
+ "made": "2026-11-28 21:42",
+ "scenes": 1,
+ "files": [
+  {
+   "file": "ep_00.json",
+   "sha256": "66032f11a7ca60e2bdab66eb1837b8b7c47cd25621f1bdc315660a1e9a74fbec"
+  }
+ ],
+ "shifts": [
+  null
+ ],
+ "friction_class": [
+  "grippy"
+ ],
+ "letters": [
+  "T"
+ ],
+ "object_friction": [
+  0.90317
+ ],
+ "table_friction": [
+  0.8102
+ ],
+ "mass_kg": [
+  0.05451
+ ],
+ "arms": [
+  "left"
+ ],
+ "push": [
+  {
+   "distance_mm": 197.9,
+   "turn_deg": 31.9
+  }
+ ],
+ "rules": {
+  "edge_mm": 30.0,
+  "image_margin_px": 12,
+  "hidden_max": 0.2,
+  "pad_margin_mm": 45.0,
+  "path_samples": 9,
+  "settle_mm": 2.0,
+  "settle_tilt_deg": 2.0,
+  "settle_mm_s": 3.0
+ },
+ "drawn": 2,
+ "pool": 1,
+ "coverage": null,
+ "note": "the first valid draws, in order"
+}

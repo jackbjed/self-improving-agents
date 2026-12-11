@@ -1,0 +1,32 @@
+{
+ "split": "ood_combinations",
+ "scenes_kept": 20,
+ "draws": 295,
+ "thrown_by_rule": {
+  "not_the_pair": 52,
+  "in_view": 91,
+  "not_hidden": 53,
+  "on_table": 45,
+  "reach": 84,
+  "clear_of_robot": 60
+ },
+ "per_shift": {
+  "kept": {
+   "mixed_friction": 5,
+   "large_dense": 5,
+   "long_big_turn": 5,
+   "letter_pattern": 5
+  },
+  "draws": {
+   "mixed_friction": 97,
+   "large_dense": 67,
+   "long_big_turn": 50,
+   "letter_pattern": 81
+  }
+ },
+ "draws_per_friction_class": {
+  "grippy": 202,
+  "slippery": 93
+ },
+ "note": "a draw can break several rules (each is counted); the rule that needs the simulator (settles) is tested only on draws that met the others"
+}

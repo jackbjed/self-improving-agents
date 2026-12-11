@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,9 @@ version = "0.1.0"
 description = "EVO: self-improving embodied agents with evolving worlds"
 readme = "README.md"
 requires-python = ">=3.11,<3.12"
-classifiers = ["Private :: Do Not Upload"]     # (no licence chosen yet; package indexes refuse this classifier)
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+classifiers = ["Private :: Do Not Upload"]     # (not published on package indexes, which refuse this classifier)
 # The core environment: practice simulator, sessions, evaluation. Exact versions: the ones the experiments ran with.
 dependencies = [
     "mujoco==2.3.7",
@@ -28,6 +30,7 @@ include = ["evo*"]
 [tool.setuptools.package-data]
 "evo.sim2real" = ["prompts/*.md", "bin/practice"]
 "evo.sim2sim" = ["docs/*.md", "fixtures/*.py"]
+"evo.sim2sim.push_object" = ["data/*", "fixtures/*.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -40,8 +43,13 @@ markers = [
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-# Condition F's agents start from this file as it is: its text is part of the protocol.
-extend-exclude = ["evo/sim2sim/fixtures"]
+# Condition F's agents start from this file as it is: its text is part of the protocol. The object-pushing programs
+# and worlds were written by the coding agent and are kept byte for byte as evaluated.
+extend-exclude = [
+    "evo/sim2sim/fixtures",
+    "evo/sim2sim/push_object/fixtures",
+    "experiments/sim2sim/push_object/programs",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I"]
@@ -49,3 +57,9 @@ select = ["E", "F", "W", "I"]
 [tool.ruff.lint.per-file-ignores]
 # The agent-facing prompt texts are kept verbatim, one line of a prompt per source line.
 "evo/sim2sim/prompts.py" = ["E501"]
+"evo/sim2sim/push_object/texts.py" = ["E501"]
+"evo/world_model/docs.py" = ["E501"]
+# The object-pushing task and world-model code is kept as close to the evaluated version as formatting allows: long
+# string literals and expressions, short lambdas and single-letter names are left as they were.
+"evo/sim2sim/push_object/*.py" = ["E501", "E731", "E741"]
+"evo/world_model/**/*.py" = ["E501", "E731", "E741"]

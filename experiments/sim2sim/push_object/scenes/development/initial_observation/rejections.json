@@ -1,0 +1,20 @@
+{
+ "split": "initial_observation",
+ "scenes_kept": 1,
+ "draws": 2,
+ "thrown_by_rule": {
+  "reach": 1
+ },
+ "per_shift": {
+  "kept": {
+   "None": 1
+  },
+  "draws": {
+   "None": 2
+  }
+ },
+ "draws_per_friction_class": {
+  "grippy": 2
+ },
+ "note": "a draw can break several rules (each is counted); the rule that needs the simulator (settles) is tested only on draws that met the others"
+}

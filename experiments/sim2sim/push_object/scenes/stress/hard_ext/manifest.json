@@ -1,0 +1,373 @@
+{
+ "benchmark": "push_object",
+ "set": "itwm-push_object-hard-v1-ext",
+ "split": "hard_ext",
+ "generator": "push_object-gen-3",
+ "judge": "push_object-judge-2",
+ "made": "2026-12-09 15:47",
+ "scenes": 20,
+ "counts": {
+  "turn": 3,
+  "relay": 4,
+  "tight": 3,
+  "distractors": 3,
+  "obstacles": 3,
+  "combined": 4
+ },
+ "groups": [
+  "turn",
+  "turn",
+  "turn",
+  "relay",
+  "relay",
+  "relay",
+  "relay",
+  "tight",
+  "tight",
+  "tight",
+  "distractors",
+  "distractors",
+  "distractors",
+  "obstacles",
+  "obstacles",
+  "obstacles",
+  "combined",
+  "combined",
+  "combined",
+  "combined"
+ ],
+ "seeds": {
+  "turn": 9730730844757436954,
+  "relay": 4161062869457615304,
+  "tight": 14528984219879939340,
+  "distractors": 16918279187544152606,
+  "obstacles": 4261772355767047181,
+  "combined": 5436327502407895166
+ },
+ "letters": [
+  "T",
+  "L",
+  "U",
+  "A",
+  "E",
+  "T",
+  "L",
+  "T",
+  "L",
+  "U",
+  "H",
+  "A",
+  "E",
+  "T",
+  "L",
+  "U",
+  "U",
+  "U",
+  "A",
+  "E"
+ ],
+ "friction_class": [
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy",
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy"
+ ],
+ "push": [
+  {
+   "distance_mm": 156.0,
+   "turn_deg": 177.5
+  },
+  {
+   "distance_mm": 145.5,
+   "turn_deg": -150.0
+  },
+  {
+   "distance_mm": 253.4,
+   "turn_deg": 177.5
+  },
+  {
+   "distance_mm": 498.3,
+   "turn_deg": 6.5
+  },
+  {
+   "distance_mm": 545.5,
+   "turn_deg": -53.5
+  },
+  {
+   "distance_mm": 541.7,
+   "turn_deg": -48.7
+  },
+  {
+   "distance_mm": 564.2,
+   "turn_deg": 2.3
+  },
+  {
+   "distance_mm": 306.6,
+   "turn_deg": -43.8
+  },
+  {
+   "distance_mm": 107.2,
+   "turn_deg": 72.6
+  },
+  {
+   "distance_mm": 191.6,
+   "turn_deg": 39.0
+  },
+  {
+   "distance_mm": 167.8,
+   "turn_deg": -6.8
+  },
+  {
+   "distance_mm": 143.3,
+   "turn_deg": -17.5
+  },
+  {
+   "distance_mm": 219.7,
+   "turn_deg": 86.0
+  },
+  {
+   "distance_mm": 217.8,
+   "turn_deg": 57.3
+  },
+  {
+   "distance_mm": 103.9,
+   "turn_deg": -9.3
+  },
+  {
+   "distance_mm": 80.3,
+   "turn_deg": -36.1
+  },
+  {
+   "distance_mm": 457.3,
+   "turn_deg": 154.3
+  },
+  {
+   "distance_mm": 386.6,
+   "turn_deg": 152.8
+  },
+  {
+   "distance_mm": 355.3,
+   "turn_deg": 139.7
+  },
+  {
+   "distance_mm": 345.8,
+   "turn_deg": -156.5
+  }
+ ],
+ "arms": [
+  "left",
+  "right",
+  "right",
+  "left then right",
+  "right then left",
+  "left then right",
+  "right then left",
+  "left",
+  "left",
+  "left",
+  "left",
+  "left",
+  "right",
+  "left",
+  "left",
+  "left",
+  "right",
+  "right",
+  "right",
+  "right"
+ ],
+ "tolerance": [
+  {
+   "shift_mm": 4.19,
+   "turn_deg": 6.02
+  },
+  {
+   "shift_mm": 3.47,
+   "turn_deg": 5.4
+  },
+  {
+   "shift_mm": 3.48,
+   "turn_deg": 6.59
+  },
+  {
+   "shift_mm": 2.82,
+   "turn_deg": 4.7
+  },
+  {
+   "shift_mm": 2.88,
+   "turn_deg": 5.8
+  },
+  {
+   "shift_mm": 4.02,
+   "turn_deg": 6.16
+  },
+  {
+   "shift_mm": 3.66,
+   "turn_deg": 5.08
+  },
+  {
+   "shift_mm": 2.31,
+   "turn_deg": 4.12
+  },
+  {
+   "shift_mm": 2.25,
+   "turn_deg": 4.39
+  },
+  {
+   "shift_mm": 1.99,
+   "turn_deg": 4.94
+  },
+  {
+   "shift_mm": 3.81,
+   "turn_deg": 6.06
+  },
+  {
+   "shift_mm": 3.57,
+   "turn_deg": 5.14
+  },
+  {
+   "shift_mm": 3.22,
+   "turn_deg": 6.32
+  },
+  {
+   "shift_mm": 3.51,
+   "turn_deg": 5.29
+  },
+  {
+   "shift_mm": 3.32,
+   "turn_deg": 5.79
+  },
+  {
+   "shift_mm": 3.58,
+   "turn_deg": 6.06
+  },
+  {
+   "shift_mm": 2.01,
+   "turn_deg": 4.6
+  },
+  {
+   "shift_mm": 2.08,
+   "turn_deg": 5.0
+  },
+  {
+   "shift_mm": 1.63,
+   "turn_deg": 3.63
+  },
+  {
+   "shift_mm": 1.7,
+   "turn_deg": 4.59
+  }
+ ],
+ "distractors": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  3,
+  3,
+  3,
+  0,
+  0,
+  0,
+  2,
+  2,
+  2,
+  2
+ ],
+ "obstacles": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  3,
+  3,
+  3,
+  2,
+  2,
+  2,
+  2
+ ],
+ "thrown": {
+  "turn": {
+   "reach": 6,
+   "clear_of_robot": 5,
+   "in_view": 5,
+   "not_hidden": 5,
+   "withheld_pair": 4,
+   "on_table": 2
+  },
+  "relay": {
+   "reach": 78,
+   "clear_of_robot": 52,
+   "not_hidden": 67,
+   "in_view": 53,
+   "on_table": 25,
+   "relay": 2,
+   "withheld_pair": 36
+  },
+  "tight": {
+   "reach": 10,
+   "in_view": 2,
+   "on_table": 1,
+   "clear_of_robot": 2,
+   "not_hidden": 3,
+   "withheld_pair": 2
+  },
+  "distractors": {
+   "not_hidden": 7,
+   "reach": 6,
+   "in_view": 7,
+   "withheld_pair": 1,
+   "on_table": 2,
+   "clear_of_robot": 3
+  },
+  "obstacles": {
+   "withheld_pair": 14,
+   "reach": 15,
+   "clear_of_robot": 12,
+   "in_view": 14,
+   "not_hidden": 10,
+   "on_table": 5
+  },
+  "combined": {
+   "withheld_pair": 39,
+   "in_view": 116,
+   "not_hidden": 64,
+   "on_table": 84,
+   "reach": 76,
+   "clear_of_robot": 62
+  }
+ },
+ "note": "the first valid draws of each group, in order; no outcome was looked at; generator po_hard/make_hard.py unchanged"
+}

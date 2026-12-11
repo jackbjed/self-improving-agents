@@ -1,0 +1,340 @@
+{
+ "benchmark": "push_object",
+ "split": "ood_dynamics",
+ "generator": "push_object-gen-3",
+ "judge": "push_object-judge-2",
+ "made": "2026-12-09 10:50",
+ "scenes": 20,
+ "files": [
+  {
+   "file": "ep_00.json",
+   "sha256": "b5bdf551992a74b34120871bd8403abb9efc58f0a9e921130593ce85c51d7a8a"
+  },
+  {
+   "file": "ep_01.json",
+   "sha256": "fd509c4698e72980d1b7bf7056cd03129e55f73f874d9df2bef78d458b1169cf"
+  },
+  {
+   "file": "ep_02.json",
+   "sha256": "6033b9e89d2715bdd1eb3cb27f28602f339edce850f481c1833222a5e801228f"
+  },
+  {
+   "file": "ep_03.json",
+   "sha256": "1175fb50f47715ddca4e6dac8572c8c05ff6fc15e064b0e4b9bcdb433d887586"
+  },
+  {
+   "file": "ep_04.json",
+   "sha256": "06997dfb839020a502f9fad2d01b51c6101749f8bd938792cd8f1efb69ea602f"
+  },
+  {
+   "file": "ep_05.json",
+   "sha256": "a7d2d90af53510b86d6f7e7c4f071a62cdaf60849febf1c817cb6788e5185e10"
+  },
+  {
+   "file": "ep_06.json",
+   "sha256": "b1bf378f54cc40200942c4a2e554d0f8cafa9748ad9aaa94a880c6fda1bc2c5e"
+  },
+  {
+   "file": "ep_07.json",
+   "sha256": "5fb319037e37c20f440c932134ed162e7186fb8e7341c5b49b96bfeb4e05a4e0"
+  },
+  {
+   "file": "ep_08.json",
+   "sha256": "991ffa5b57c00f6267571f9aaec028134ec145c0820a03559baf298660b7beec"
+  },
+  {
+   "file": "ep_09.json",
+   "sha256": "da1d12cc3387088b60843fdaa025a3e45f62fc5d13372a5e2ce0ade95fb1c7a9"
+  },
+  {
+   "file": "ep_10.json",
+   "sha256": "60a0447a08406e86a7214a04119f80d085dbbec4610cf62f98c0afb62b982eaa"
+  },
+  {
+   "file": "ep_11.json",
+   "sha256": "3023a5993e7cc7889e58f0e65c71defd6eecff875b777a8ea9dc67d4fe14bb2d"
+  },
+  {
+   "file": "ep_12.json",
+   "sha256": "b076ddbdc5a6f02d14eb7b1722f2e554edfd777be04c03bc3dfcdd22e156255d"
+  },
+  {
+   "file": "ep_13.json",
+   "sha256": "bd8dc332432e8082244ac7c4fbb1008485290a0d8c63a8b5b0a973ef7a7acd6c"
+  },
+  {
+   "file": "ep_14.json",
+   "sha256": "21953a9c5d713ec7f33588ebcaa353aaf685c45b65744a2bb1eee4ac94e8639e"
+  },
+  {
+   "file": "ep_15.json",
+   "sha256": "a502e6edb6f970512396f8b9bfdc62a0c94dfa0388c13bb578ca17c46c219a1a"
+  },
+  {
+   "file": "ep_16.json",
+   "sha256": "61e9065cf158f6ccc5bb272a537233f2ad6fa3c825fe59c11a141eda68584b77"
+  },
+  {
+   "file": "ep_17.json",
+   "sha256": "f13d467bcb4bc4f25d3cf02bba3fc0814315cd4b34d47f51ae07b134e236acfe"
+  },
+  {
+   "file": "ep_18.json",
+   "sha256": "29325b8c6d09355c7c25c060cc21ceefe2248d52ace20ad0c74cc19b69d22d00"
+  },
+  {
+   "file": "ep_19.json",
+   "sha256": "79fe177aff12c5323ed1a905bd05b601efd87b036601261197720482e94d0cd7"
+  }
+ ],
+ "shifts": [
+  "object_density",
+  "friction_between",
+  "object_friction_high",
+  "table_friction_high",
+  "object_density",
+  "friction_between",
+  "object_friction_high",
+  "table_friction_high",
+  "object_density",
+  "friction_between",
+  "object_friction_high",
+  "table_friction_high",
+  "object_density",
+  "friction_between",
+  "object_friction_high",
+  "table_friction_high",
+  "object_density",
+  "friction_between",
+  "object_friction_high",
+  "table_friction_high"
+ ],
+ "friction_class": [
+  "grippy",
+  "between",
+  "grippy",
+  "grippy",
+  "grippy",
+  "between",
+  "grippy",
+  "grippy",
+  "slippery",
+  "between",
+  "grippy",
+  "grippy",
+  "grippy",
+  "between",
+  "grippy",
+  "grippy",
+  "grippy",
+  "between",
+  "grippy",
+  "grippy"
+ ],
+ "letters": [
+  "T",
+  "L",
+  "U",
+  "H",
+  "A",
+  "E",
+  "T",
+  "L",
+  "L",
+  "U",
+  "H",
+  "A",
+  "E",
+  "T",
+  "L",
+  "U",
+  "H",
+  "A",
+  "E",
+  "T"
+ ],
+ "object_friction": [
+  0.50761,
+  0.20072,
+  1.3244,
+  0.63024,
+  0.93621,
+  0.21645,
+  1.6045,
+  0.44556,
+  0.05714,
+  0.17042,
+  1.74031,
+  0.81084,
+  0.57867,
+  0.19531,
+  1.30336,
+  0.70522,
+  0.8833,
+  0.19316,
+  1.70565,
+  0.78329
+ ],
+ "table_friction": [
+  0.51266,
+  0.24473,
+  0.82006,
+  1.39868,
+  0.84247,
+  0.15287,
+  0.5788,
+  1.52059,
+  0.07531,
+  0.15289,
+  0.80409,
+  1.49608,
+  0.78929,
+  0.18171,
+  0.47983,
+  1.50593,
+  0.45049,
+  0.19862,
+  0.69661,
+  1.54451
+ ],
+ "mass_kg": [
+  0.02575,
+  0.05603,
+  0.11728,
+  0.10167,
+  0.44735,
+  0.12936,
+  0.05529,
+  0.06413,
+  0.36576,
+  0.19964,
+  0.12349,
+  0.1065,
+  0.4004,
+  0.10552,
+  0.03989,
+  0.09248,
+  0.559,
+  0.09542,
+  0.10012,
+  0.09053
+ ],
+ "arms": [
+  "left then right",
+  "left",
+  "left",
+  "left",
+  "right then left",
+  "right",
+  "left",
+  "right",
+  "left",
+  "right",
+  "left then right",
+  "right",
+  "right",
+  "right then left",
+  "left",
+  "left",
+  "right",
+  "left",
+  "left",
+  "right"
+ ],
+ "push": [
+  {
+   "distance_mm": 298.6,
+   "turn_deg": -44.4
+  },
+  {
+   "distance_mm": 232.8,
+   "turn_deg": -31.6
+  },
+  {
+   "distance_mm": 116.3,
+   "turn_deg": 67.3
+  },
+  {
+   "distance_mm": 133.1,
+   "turn_deg": -12.0
+  },
+  {
+   "distance_mm": 226.3,
+   "turn_deg": -96.4
+  },
+  {
+   "distance_mm": 168.5,
+   "turn_deg": -79.5
+  },
+  {
+   "distance_mm": 171.3,
+   "turn_deg": -97.0
+  },
+  {
+   "distance_mm": 220.5,
+   "turn_deg": -19.4
+  },
+  {
+   "distance_mm": 138.3,
+   "turn_deg": 10.9
+  },
+  {
+   "distance_mm": 83.1,
+   "turn_deg": -34.0
+  },
+  {
+   "distance_mm": 236.7,
+   "turn_deg": 43.4
+  },
+  {
+   "distance_mm": 200.8,
+   "turn_deg": -60.2
+  },
+  {
+   "distance_mm": 166.2,
+   "turn_deg": 3.9
+  },
+  {
+   "distance_mm": 166.4,
+   "turn_deg": -6.5
+  },
+  {
+   "distance_mm": 218.4,
+   "turn_deg": -51.6
+  },
+  {
+   "distance_mm": 213.1,
+   "turn_deg": 20.8
+  },
+  {
+   "distance_mm": 91.0,
+   "turn_deg": 90.0
+  },
+  {
+   "distance_mm": 182.6,
+   "turn_deg": -35.6
+  },
+  {
+   "distance_mm": 203.8,
+   "turn_deg": -84.7
+  },
+  {
+   "distance_mm": 279.5,
+   "turn_deg": -68.0
+  }
+ ],
+ "rules": {
+  "edge_mm": 30.0,
+  "image_margin_px": 12,
+  "hidden_max": 0.2,
+  "pad_margin_mm": 45.0,
+  "path_samples": 9,
+  "settle_mm": 2.0,
+  "settle_tilt_deg": 2.0,
+  "settle_mm_s": 3.0
+ },
+ "drawn": 184,
+ "pool": 20,
+ "coverage": null,
+ "note": "the first valid draws, in order"
+}

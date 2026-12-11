@@ -7,6 +7,7 @@ never by a name pattern.
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import subprocess
@@ -109,16 +110,23 @@ def status():
     return {n: dict(port=spec(n)["port"], alive=alive(n)) for n in names}
 
 
-def main(argv):
-    if argv[:1] == ["status"]:
+def main(argv=None):
+    ap = argparse.ArgumentParser(
+        description="The GPU services of configs/services.yaml: start, stop and status (logs and "
+        "pid files in runs/services/; a service is stopped by its pid, never by a name pattern)."
+    )
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("status", help="each service's port and whether it answers")
+    sub.add_parser("start", help="start a service").add_argument("name", help="e.g. sam3_text")
+    stop_ = sub.add_parser("stop", help="stop a service by its pid file")
+    stop_.add_argument("name", help="e.g. sam3_text")
+    a = ap.parse_args(argv)
+    if a.cmd == "status":
         print(json.dumps(status(), indent=1))
-    elif len(argv) == 2 and argv[0] in ("start", "stop"):
-        print((start if argv[0] == "start" else stop)(argv[1]))
     else:
-        print(__doc__)
-        return 2
+        print((start if a.cmd == "start" else stop)(a.name))
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main())

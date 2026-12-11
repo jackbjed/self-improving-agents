@@ -1,0 +1,490 @@
+{
+ "benchmark": "push_object",
+ "split": "heldout_id",
+ "generator": "push_object-gen-3",
+ "judge": "push_object-judge-2",
+ "made": "2026-12-09 10:48",
+ "scenes": 30,
+ "files": [
+  {
+   "file": "ep_00.json",
+   "sha256": "ad359c7dc880e707b73f3ae0c831e02ad8a2e0b93f246c434fe3c43969808ec9"
+  },
+  {
+   "file": "ep_01.json",
+   "sha256": "1de764e886d2d58f29ee9ccf9d0d4718b3cc6568366dd90eba35045cd531383a"
+  },
+  {
+   "file": "ep_02.json",
+   "sha256": "20cf2e9fbc29c4218b6e7e5f39255a8c928f9f44109a261a90f9ee0761d720d0"
+  },
+  {
+   "file": "ep_03.json",
+   "sha256": "5bee02ba1dfa1c27fbf9a872e57880306fcdff7734b42ebb13ac9a1e06bcbaab"
+  },
+  {
+   "file": "ep_04.json",
+   "sha256": "c75a2d01423095d5efcb56c20006e15cea313667b6e68893d9ce53b2a40b4690"
+  },
+  {
+   "file": "ep_05.json",
+   "sha256": "6c5b8482eaeaffae120d1a4011ddbe7645ad7e18d594f2642982d40c2530dd1f"
+  },
+  {
+   "file": "ep_06.json",
+   "sha256": "c8a4ad55dd20e5ec635c12baa86022249d52ffae4214078b8c26900a18406ee0"
+  },
+  {
+   "file": "ep_07.json",
+   "sha256": "f5214a151b68b1c3c49e75c909bef896be66934ba3ccb0e84be90ce9d908304e"
+  },
+  {
+   "file": "ep_08.json",
+   "sha256": "13d8e6d4003c53fc0fb3f1983fa466308748853f73abdccc254c019751ff860a"
+  },
+  {
+   "file": "ep_09.json",
+   "sha256": "770b40db2900dfb5e10a1877178a5aaba66daa8951f45af8ac518c192d9ad5d3"
+  },
+  {
+   "file": "ep_10.json",
+   "sha256": "91d8ffc2e545a32ee9861effdd97b7697d96cc790f2b32823fa0c51b720dfc49"
+  },
+  {
+   "file": "ep_11.json",
+   "sha256": "4d0e9cdbf568255f1698ab4844ddc7d1f673a1a26f4568791cdc490122e7b566"
+  },
+  {
+   "file": "ep_12.json",
+   "sha256": "42d591d11c6f3e306eafa7ae677d3b03a63026d710593e959ec70c5aa6d89c45"
+  },
+  {
+   "file": "ep_13.json",
+   "sha256": "4637705db26af6fbb57db5df3077c53e470b6a5d4589ad11fcce140482bc762d"
+  },
+  {
+   "file": "ep_14.json",
+   "sha256": "6c10e10d7f410d3c2ca70f51914abbe54425a8ef6522d29dc766c4c851fb9fce"
+  },
+  {
+   "file": "ep_15.json",
+   "sha256": "5348982b7c555297218ba7ed3dc64d8a95b41b63d959636eb74bd3307dd2ca71"
+  },
+  {
+   "file": "ep_16.json",
+   "sha256": "d462c07629c0fe1e56f841ec1f373647d0fbb6a51bdc21a2375cf71dca3d8119"
+  },
+  {
+   "file": "ep_17.json",
+   "sha256": "5defb6fe5fc3c7c1e6122a2221a3de415f249e77490cde0f32b5e9f1d7dc6e53"
+  },
+  {
+   "file": "ep_18.json",
+   "sha256": "ee0f267e3d2fc9889585db771ce35f3904c1b4efb08f6ca957e5f8690f0c6abe"
+  },
+  {
+   "file": "ep_19.json",
+   "sha256": "3364defb860e854c4dc75f034cbe4fe510a4238a4547b8ccb5f4b2d20f34f3e0"
+  },
+  {
+   "file": "ep_20.json",
+   "sha256": "048a30ba6e8d4d908eab9aaf593901e09120fcf30375160b0dfa574e8630f0e2"
+  },
+  {
+   "file": "ep_21.json",
+   "sha256": "7044e7e9e0fefb1d332ed9ccfda01f69578b4b63ee86f96fe1e62f28ddc35134"
+  },
+  {
+   "file": "ep_22.json",
+   "sha256": "0d5e376b3d3a58739516ca899a8df189d4973a8d5f9fad3a8c13e19b2349f9b2"
+  },
+  {
+   "file": "ep_23.json",
+   "sha256": "e05df744738ea303ed9b92a7565074aab86824b2594ad4d76e756e117debb69e"
+  },
+  {
+   "file": "ep_24.json",
+   "sha256": "9d1b372cdce720a509f0653e4a8ef7a2c001a57a053dfa01a9830ad9e88b9956"
+  },
+  {
+   "file": "ep_25.json",
+   "sha256": "699c50f9ff62426f82627c8f1385b47b565bccd72718d9c15f15ce478b3aa062"
+  },
+  {
+   "file": "ep_26.json",
+   "sha256": "e650904670991250c71601e29d07c8cc4c6f8a0e2c2c6702b9a857b83663ed51"
+  },
+  {
+   "file": "ep_27.json",
+   "sha256": "341362e189866404b2af647a6b5d1f7538831d34c0e1e9cdc4dab6a7b5ef8a47"
+  },
+  {
+   "file": "ep_28.json",
+   "sha256": "840be645d2ec1987666341caff3fe3a6be8375b2e712cad19d11e32f87f179c0"
+  },
+  {
+   "file": "ep_29.json",
+   "sha256": "6b3befd59c042eae2b9ef3252a970c147cce003493d7c8f5623ca0d09794af2c"
+  }
+ ],
+ "shifts": [
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null
+ ],
+ "friction_class": [
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy",
+  "grippy",
+  "slippery"
+ ],
+ "letters": [
+  "T",
+  "L",
+  "L",
+  "U",
+  "H",
+  "U",
+  "A",
+  "E",
+  "H",
+  "T",
+  "L",
+  "A",
+  "U",
+  "H",
+  "E",
+  "A",
+  "E",
+  "T",
+  "T",
+  "L",
+  "L",
+  "U",
+  "H",
+  "U",
+  "A",
+  "E",
+  "H",
+  "T",
+  "L",
+  "A"
+ ],
+ "object_friction": [
+  0.34515,
+  0.52225,
+  0.06393,
+  0.71694,
+  0.97242,
+  0.07153,
+  0.90027,
+  0.69742,
+  0.10794,
+  0.52361,
+  0.39515,
+  0.08617,
+  0.53319,
+  0.86567,
+  0.11598,
+  0.70237,
+  0.80166,
+  0.06437,
+  0.65091,
+  0.42902,
+  0.11744,
+  0.90433,
+  0.30609,
+  0.119,
+  0.4316,
+  0.96019,
+  0.07491,
+  0.60264,
+  0.60651,
+  0.052
+ ],
+ "table_friction": [
+  0.65243,
+  0.75368,
+  0.11477,
+  0.62018,
+  0.38298,
+  0.09686,
+  0.96197,
+  0.93257,
+  0.11071,
+  0.51659,
+  0.52715,
+  0.05571,
+  0.85475,
+  0.85447,
+  0.11437,
+  0.6813,
+  0.4734,
+  0.05487,
+  0.68391,
+  0.64388,
+  0.09322,
+  0.8105,
+  0.48639,
+  0.09449,
+  0.46592,
+  0.3002,
+  0.09548,
+  0.47108,
+  0.8246,
+  0.08153
+ ],
+ "mass_kg": [
+  0.13583,
+  0.15825,
+  0.08151,
+  0.09533,
+  0.10253,
+  0.07406,
+  0.07058,
+  0.16244,
+  0.12991,
+  0.05847,
+  0.07879,
+  0.13506,
+  0.15834,
+  0.22915,
+  0.09609,
+  0.07047,
+  0.06914,
+  0.04905,
+  0.11504,
+  0.13304,
+  0.18536,
+  0.21155,
+  0.22734,
+  0.32941,
+  0.12417,
+  0.23797,
+  0.06088,
+  0.09861,
+  0.0522,
+  0.08776
+ ],
+ "arms": [
+  "right",
+  "right",
+  "right",
+  "left then right",
+  "right",
+  "left",
+  "left",
+  "left",
+  "right",
+  "right",
+  "left",
+  "left",
+  "left",
+  "left",
+  "left",
+  "left",
+  "left",
+  "right",
+  "right",
+  "left then right",
+  "left",
+  "left",
+  "right",
+  "right",
+  "right",
+  "left",
+  "left then right",
+  "right",
+  "left",
+  "right"
+ ],
+ "push": [
+  {
+   "distance_mm": 196.7,
+   "turn_deg": -30.2
+  },
+  {
+   "distance_mm": 93.1,
+   "turn_deg": 92.3
+  },
+  {
+   "distance_mm": 177.7,
+   "turn_deg": 1.8
+  },
+  {
+   "distance_mm": 208.7,
+   "turn_deg": 8.6
+  },
+  {
+   "distance_mm": 147.5,
+   "turn_deg": -78.9
+  },
+  {
+   "distance_mm": 125.5,
+   "turn_deg": 62.4
+  },
+  {
+   "distance_mm": 194.0,
+   "turn_deg": -26.8
+  },
+  {
+   "distance_mm": 180.7,
+   "turn_deg": 66.1
+  },
+  {
+   "distance_mm": 136.7,
+   "turn_deg": -90.0
+  },
+  {
+   "distance_mm": 85.8,
+   "turn_deg": 9.5
+  },
+  {
+   "distance_mm": 249.7,
+   "turn_deg": -79.2
+  },
+  {
+   "distance_mm": 166.5,
+   "turn_deg": -67.6
+  },
+  {
+   "distance_mm": 312.9,
+   "turn_deg": -21.6
+  },
+  {
+   "distance_mm": 201.0,
+   "turn_deg": -34.0
+  },
+  {
+   "distance_mm": 273.7,
+   "turn_deg": -0.9
+  },
+  {
+   "distance_mm": 198.3,
+   "turn_deg": 44.6
+  },
+  {
+   "distance_mm": 197.6,
+   "turn_deg": -9.1
+  },
+  {
+   "distance_mm": 276.5,
+   "turn_deg": 11.4
+  },
+  {
+   "distance_mm": 152.7,
+   "turn_deg": -43.4
+  },
+  {
+   "distance_mm": 177.0,
+   "turn_deg": -62.3
+  },
+  {
+   "distance_mm": 111.1,
+   "turn_deg": -66.7
+  },
+  {
+   "distance_mm": 140.0,
+   "turn_deg": -51.3
+  },
+  {
+   "distance_mm": 104.1,
+   "turn_deg": -86.0
+  },
+  {
+   "distance_mm": 94.3,
+   "turn_deg": 62.9
+  },
+  {
+   "distance_mm": 247.7,
+   "turn_deg": 57.1
+  },
+  {
+   "distance_mm": 112.1,
+   "turn_deg": 67.9
+  },
+  {
+   "distance_mm": 226.3,
+   "turn_deg": 85.2
+  },
+  {
+   "distance_mm": 81.6,
+   "turn_deg": 8.7
+  },
+  {
+   "distance_mm": 142.8,
+   "turn_deg": 78.9
+  },
+  {
+   "distance_mm": 140.2,
+   "turn_deg": -24.0
+  }
+ ],
+ "rules": {
+  "edge_mm": 30.0,
+  "image_margin_px": 12,
+  "hidden_max": 0.2,
+  "pad_margin_mm": 45.0,
+  "path_samples": 9,
+  "settle_mm": 2.0,
+  "settle_tilt_deg": 2.0,
+  "settle_mm_s": 3.0
+ },
+ "drawn": 422,
+ "pool": 30,
+ "coverage": null,
+ "note": "the first valid draws, in order"
+}

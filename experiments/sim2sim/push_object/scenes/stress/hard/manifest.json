@@ -1,0 +1,601 @@
+{
+ "benchmark": "push_object",
+ "set": "itwm-push_object-hard-v1",
+ "split": "hard",
+ "generator": "push_object-gen-3",
+ "judge": "push_object-judge-2",
+ "made": "2026-12-09 12:50",
+ "scenes": 30,
+ "groups": [
+  "turn",
+  "turn",
+  "turn",
+  "turn",
+  "turn",
+  "relay",
+  "relay",
+  "relay",
+  "relay",
+  "relay",
+  "tight",
+  "tight",
+  "tight",
+  "tight",
+  "tight",
+  "distractors",
+  "distractors",
+  "distractors",
+  "distractors",
+  "distractors",
+  "obstacles",
+  "obstacles",
+  "obstacles",
+  "obstacles",
+  "obstacles",
+  "combined",
+  "combined",
+  "combined",
+  "combined",
+  "combined"
+ ],
+ "seeds": {
+  "turn": 17557816701755919150,
+  "relay": 16168906543209621568,
+  "tight": 14380030201678183583,
+  "distractors": 13616505434860337076,
+  "obstacles": 9107984470834165249,
+  "combined": 16116591652534903661
+ },
+ "letters": [
+  "T",
+  "L",
+  "U",
+  "L",
+  "A",
+  "E",
+  "T",
+  "L",
+  "U",
+  "H",
+  "A",
+  "E",
+  "T",
+  "L",
+  "U",
+  "H",
+  "A",
+  "E",
+  "T",
+  "L",
+  "U",
+  "H",
+  "A",
+  "E",
+  "T",
+  "L",
+  "U",
+  "E",
+  "A",
+  "E"
+ ],
+ "friction_class": [
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy",
+  "grippy",
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy",
+  "grippy",
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy",
+  "grippy",
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy",
+  "grippy",
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy",
+  "grippy",
+  "grippy",
+  "grippy",
+  "slippery",
+  "grippy",
+  "grippy"
+ ],
+ "push": [
+  {
+   "distance_mm": 197.9,
+   "turn_deg": -179.6
+  },
+  {
+   "distance_mm": 94.1,
+   "turn_deg": -158.7
+  },
+  {
+   "distance_mm": 145.7,
+   "turn_deg": 160.3
+  },
+  {
+   "distance_mm": 123.9,
+   "turn_deg": 154.1
+  },
+  {
+   "distance_mm": 105.8,
+   "turn_deg": -173.8
+  },
+  {
+   "distance_mm": 576.1,
+   "turn_deg": -2.0
+  },
+  {
+   "distance_mm": 629.4,
+   "turn_deg": -92.8
+  },
+  {
+   "distance_mm": 514.3,
+   "turn_deg": -98.8
+  },
+  {
+   "distance_mm": 503.0,
+   "turn_deg": -7.1
+  },
+  {
+   "distance_mm": 552.4,
+   "turn_deg": 52.5
+  },
+  {
+   "distance_mm": 306.0,
+   "turn_deg": -24.8
+  },
+  {
+   "distance_mm": 184.3,
+   "turn_deg": 3.7
+  },
+  {
+   "distance_mm": 101.3,
+   "turn_deg": -94.5
+  },
+  {
+   "distance_mm": 141.3,
+   "turn_deg": -31.4
+  },
+  {
+   "distance_mm": 224.8,
+   "turn_deg": -76.0
+  },
+  {
+   "distance_mm": 256.3,
+   "turn_deg": 56.6
+  },
+  {
+   "distance_mm": 242.7,
+   "turn_deg": -96.9
+  },
+  {
+   "distance_mm": 199.5,
+   "turn_deg": -79.9
+  },
+  {
+   "distance_mm": 117.4,
+   "turn_deg": -8.3
+  },
+  {
+   "distance_mm": 315.3,
+   "turn_deg": 66.9
+  },
+  {
+   "distance_mm": 122.5,
+   "turn_deg": 53.0
+  },
+  {
+   "distance_mm": 88.2,
+   "turn_deg": -54.2
+  },
+  {
+   "distance_mm": 178.5,
+   "turn_deg": 58.3
+  },
+  {
+   "distance_mm": 121.0,
+   "turn_deg": -32.8
+  },
+  {
+   "distance_mm": 197.1,
+   "turn_deg": 67.3
+  },
+  {
+   "distance_mm": 404.1,
+   "turn_deg": 122.2
+  },
+  {
+   "distance_mm": 430.3,
+   "turn_deg": 148.4
+  },
+  {
+   "distance_mm": 433.4,
+   "turn_deg": -136.4
+  },
+  {
+   "distance_mm": 356.2,
+   "turn_deg": 161.9
+  },
+  {
+   "distance_mm": 374.1,
+   "turn_deg": -130.6
+  }
+ ],
+ "arms": [
+  "left",
+  "left",
+  "left",
+  "left",
+  "left",
+  "left then right",
+  "right then left",
+  "left then right",
+  "right then left",
+  "left then right",
+  "left",
+  "left",
+  "left",
+  "left",
+  "left",
+  "right",
+  "right",
+  "left",
+  "right",
+  "left",
+  "right",
+  "left",
+  "right",
+  "right",
+  "left",
+  "left",
+  "right",
+  "left",
+  "right",
+  "left"
+ ],
+ "tolerance": [
+  {
+   "shift_mm": 3.29,
+   "turn_deg": 5.63
+  },
+  {
+   "shift_mm": 3.61,
+   "turn_deg": 6.08
+  },
+  {
+   "shift_mm": 3.74,
+   "turn_deg": 6.06
+  },
+  {
+   "shift_mm": 4.24,
+   "turn_deg": 5.52
+  },
+  {
+   "shift_mm": 2.93,
+   "turn_deg": 4.66
+  },
+  {
+   "shift_mm": 3.1,
+   "turn_deg": 6.4
+  },
+  {
+   "shift_mm": 3.13,
+   "turn_deg": 5.39
+  },
+  {
+   "shift_mm": 4.26,
+   "turn_deg": 5.71
+  },
+  {
+   "shift_mm": 3.76,
+   "turn_deg": 6.03
+  },
+  {
+   "shift_mm": 3.01,
+   "turn_deg": 5.14
+  },
+  {
+   "shift_mm": 1.78,
+   "turn_deg": 3.95
+  },
+  {
+   "shift_mm": 1.89,
+   "turn_deg": 4.83
+  },
+  {
+   "shift_mm": 2.15,
+   "turn_deg": 4.31
+  },
+  {
+   "shift_mm": 1.9,
+   "turn_deg": 4.37
+  },
+  {
+   "shift_mm": 1.9,
+   "turn_deg": 4.26
+  },
+  {
+   "shift_mm": 4.34,
+   "turn_deg": 5.9
+  },
+  {
+   "shift_mm": 4.05,
+   "turn_deg": 5.13
+  },
+  {
+   "shift_mm": 3.34,
+   "turn_deg": 6.35
+  },
+  {
+   "shift_mm": 4.46,
+   "turn_deg": 5.52
+  },
+  {
+   "shift_mm": 3.7,
+   "turn_deg": 6.17
+  },
+  {
+   "shift_mm": 3.5,
+   "turn_deg": 6.73
+  },
+  {
+   "shift_mm": 2.99,
+   "turn_deg": 5.25
+  },
+  {
+   "shift_mm": 3.71,
+   "turn_deg": 5.0
+  },
+  {
+   "shift_mm": 4.15,
+   "turn_deg": 6.61
+  },
+  {
+   "shift_mm": 3.73,
+   "turn_deg": 5.1
+  },
+  {
+   "shift_mm": 2.06,
+   "turn_deg": 4.32
+  },
+  {
+   "shift_mm": 1.79,
+   "turn_deg": 4.11
+  },
+  {
+   "shift_mm": 1.57,
+   "turn_deg": 4.42
+  },
+  {
+   "shift_mm": 1.54,
+   "turn_deg": 3.43
+  },
+  {
+   "shift_mm": 1.76,
+   "turn_deg": 5.11
+  }
+ ],
+ "distractors": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  3,
+  3,
+  3,
+  3,
+  3,
+  0,
+  0,
+  0,
+  0,
+  0,
+  2,
+  2,
+  2,
+  2,
+  2
+ ],
+ "obstacles": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  3,
+  3,
+  3,
+  3,
+  3,
+  2,
+  2,
+  2,
+  2,
+  2
+ ],
+ "extras_clearance_mm": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [
+   141.4,
+   74.7,
+   229.7
+  ],
+  [
+   241.1,
+   86.0,
+   65.9
+  ],
+  [
+   129.8,
+   319.2,
+   158.0
+  ],
+  [
+   72.4,
+   488.3,
+   235.5
+  ],
+  [
+   63.9,
+   105.5,
+   114.7
+  ],
+  [
+   112.8,
+   274.5,
+   406.7
+  ],
+  [
+   62.8,
+   238.5,
+   114.0
+  ],
+  [
+   95.1,
+   249.4,
+   126.0
+  ],
+  [
+   117.0,
+   107.9,
+   345.5
+  ],
+  [
+   87.5,
+   288.4,
+   99.5
+  ],
+  [
+   276.0,
+   100.8,
+   81.1,
+   436.4
+  ],
+  [
+   102.4,
+   118.0,
+   444.9,
+   519.4
+  ],
+  [
+   109.5,
+   552.4,
+   426.8,
+   98.3
+  ],
+  [
+   96.3,
+   85.1,
+   70.0,
+   125.2
+  ],
+  [
+   56.7,
+   74.4,
+   131.4,
+   147.5
+  ]
+ ],
+ "thrown": {
+  "turn": {
+   "clear_of_robot": 12,
+   "in_view": 13,
+   "reach": 13,
+   "on_table": 7,
+   "withheld_pair": 14,
+   "not_hidden": 13
+  },
+  "relay": {
+   "clear_of_robot": 62,
+   "in_view": 56,
+   "not_hidden": 49,
+   "reach": 69,
+   "withheld_pair": 41,
+   "on_table": 29
+  },
+  "tight": {
+   "in_view": 17,
+   "not_hidden": 17,
+   "on_table": 4,
+   "clear_of_robot": 11,
+   "withheld_pair": 14,
+   "reach": 12
+  },
+  "distractors": {
+   "withheld_pair": 24,
+   "not_hidden": 14,
+   "reach": 15,
+   "clear_of_robot": 12,
+   "in_view": 19,
+   "on_table": 4
+  },
+  "obstacles": {
+   "withheld_pair": 5,
+   "reach": 6,
+   "in_view": 6,
+   "not_hidden": 6,
+   "on_table": 2,
+   "clear_of_robot": 3
+  },
+  "combined": {
+   "not_hidden": 37,
+   "on_table": 51,
+   "reach": 62,
+   "clear_of_robot": 29,
+   "in_view": 63,
+   "withheld_pair": 29
+  }
+ },
+ "note": "the first valid draws of each group, in order; no outcome was looked at"
+}

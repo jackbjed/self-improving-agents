@@ -1,0 +1,33 @@
+protocol,level,evaluation,scene,session,variant,outcome,cost_usd,replaced_by,reason
+standard,session,,,AEVO_MPC_1,,not evaluated,1.73061,AEVO_MPC_1r,every practice episode and every world check failed before running
+standard,session,,,B_1,,not evaluated,2.13753,B_1r,every practice episode and every world check failed before running
+standard,session,,,EVO_1,,not evaluated,1.80679,EVO_1r,every practice episode and every world check failed before running
+standard,session,,,EVO_MPC_1,,not evaluated,2.15818,EVO_MPC_1r,every practice episode and every world check failed before running
+standard,episode,primary,test_id/ep_00,EVO_MPC_1r,final,failure,,,restarted with 3 episodes at a time instead of 6
+standard,episode,primary,test_id/ep_01,EVO_MPC_1r,final,no result,,,restarted with 3 episodes at a time instead of 6
+standard,episode,primary,test_id/ep_02,EVO_MPC_1r,final,no result,,,restarted with 3 episodes at a time instead of 6
+standard,episode,primary,test_id/ep_03,EVO_MPC_1r,final,success,,,restarted with 3 episodes at a time instead of 6
+standard,episode,primary,test_id/ep_04,EVO_MPC_1r,final,no result,,,restarted with 3 episodes at a time instead of 6
+standard,episode,primary,test_id/ep_05,EVO_MPC_1r,final,success,,,restarted with 3 episodes at a time instead of 6
+standard,episode,primary,test_id/ep_06,EVO_MPC_1r,final,no result,,,restarted with 3 episodes at a time instead of 6
+standard,episode,primary,test_id/ep_07,EVO_MPC_1r,final,no result,,,restarted with 3 episodes at a time instead of 6
+standard,episode,primary,test_id/ep_08,EVO_MPC_1r,final,no result,,,restarted with 3 episodes at a time instead of 6
+standard,episode,primary,test_id/ep_00,EVO_MPC_1r,oracle,no result,,,both stopped (18:38)
+standard,episode,primary,test_id/ep_01,EVO_MPC_1r,oracle,no result,,,both stopped (18:38)
+standard,episode,primary,test_id/ep_02,EVO_MPC_1r,oracle,no result,,,both stopped (18:38)
+standard,episode,primary,test_id/ep_03,EVO_MPC_1r,oracle,no result,,,both stopped (18:38)
+standard,episode,primary,test_id/ep_04,EVO_MPC_1r,oracle,no result,,,both stopped (18:38)
+standard,episode,stress,hard/ep_00,EVO_MPC_1r,final,no result,,,were started by the coordinator's first version and stopped within a minute
+standard,episode,stress,hard/ep_01,EVO_MPC_1r,final,no result,,,were started by the coordinator's first version and stopped within a minute
+standard,episode,stress,hard/ep_02,EVO_MPC_1r,final,no result,,,were started by the coordinator's first version and stopped within a minute
+standard,episode,stress,hard/ep_00,AEVO_MPC_1r,final,no result,,,were started by the coordinator's first version and stopped within a minute
+standard,episode,stress,hard/ep_01,AEVO_MPC_1r,final,no result,,,were started by the coordinator's first version and stopped within a minute
+standard,episode,stress,hard/ep_02,AEVO_MPC_1r,final,no result,,,were started by the coordinator's first version and stopped within a minute
+standard,episode,primary,ood_combinations/ep_12,AEVO_MPC_1r,locked,no result,,re-run in place,harness failure (attempts kept in runs/harness_attempts): the episode's process wrote no result
+standard,episode,primary,ood_combinations/ep_15,AEVO_MPC_1r,locked,no result,,re-run in place,harness failure (attempts kept in runs/harness_attempts): the episode's process wrote no result
+standard,episode,primary,ood_combinations/ep_16,AEVO_MPC_1r,locked,no result,,re-run in place,harness failure (attempts kept in runs/harness_attempts): CUDA error at buffer.cpp 251: out of memory; the episode's process wrote no result
+standard,episode,primary,ood_combinations/ep_17,AEVO_MPC_1r,locked,no result,,re-run in place,harness failure (attempts kept in runs/harness_attempts): CUDA error at buffer.cpp 251: out of memory; the episode's process wrote no result
+standard,episode,primary,ood_combinations/ep_18,AEVO_MPC_1r,locked,no result,,re-run in place,harness failure (attempts kept in runs/harness_attempts): CUDA error at buffer.cpp 251: out of memory; the episode's process wrote no result
+standard,episode,primary,ood_combinations/ep_19,AEVO_MPC_1r,locked,no result,,re-run in place,harness failure (attempts kept in runs/harness_attempts): CUDA error at buffer.cpp 251: out of memory; the episode's process wrote no result
+high_precision,episode,stress,hard/ep_05,AEVO_MPC_2,final,no result,,re-run in place,harness failure (attempts kept in runs/harness_attempts)
+high_precision,episode,stress_pinned,hard/ep_05,AEVO_MPC_2,final,no result,,re-run in place,harness failure (attempts kept in runs/harness_attempts)
