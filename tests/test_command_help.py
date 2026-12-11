@@ -53,7 +53,7 @@ def _interpreter(env):
         return sys.executable
     try:
         return str(config.python(env))
-    except RuntimeError:
+    except (RuntimeError, FileNotFoundError):
         p = config.ROOT / "envs" / f".{env}" / "bin" / "python"  # (scripts/setup_env.sh's location)
         return str(p) if p.exists() else None
 
