@@ -154,9 +154,6 @@ configs/  assets/  envs/  scripts/  tests/
   settings (the standard ones list only the held-out splits that were evaluated), and recorded world-model calls and
   re-run episodes of the frozen controllers give the same results with this code as with the earlier one, up to the
   load dependence above.
-* The sweeping and insertion code was released after those experiments, with the differences listed
-  [below](#sweeping-and-insertion-this-release-and-the-reported-experiments); their reported numbers were not recomputed
-  with this release, and their records are not in it.
 * EVO-MPC and Ada-EVO-MPC reach evo's Sim2Sim launcher through a run-time adapter (`evo/world_model/adapter.py`) that
   replaces a few `evo.sim2sim` functions inside the world-model processes, not through extension points of
   `evo.sim2sim`.
@@ -225,7 +222,7 @@ counted exactly as the report's were.
 Tests marked `gpu` need bubblewrap and an NVIDIA GPU, `sam3` the running SAM3 service, `lab` the lab's files. No test
 calls a model: sessions are played by scripted stand-ins for the Claude Code CLI (`tests/*/fake_claude.py`).
 
-## Acknowledgments and provenance
+## Acknowledgments and AI use
 
 The Sim2Sim target builds on RoboDojo's `sweep_blocks` task and assets and on ManiSkill 3; the practice simulator on
 MuJoCo and MuJoCo Menagerie; segmentation on SAM3. Third-party material and its licences:
