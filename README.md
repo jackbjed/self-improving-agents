@@ -157,11 +157,6 @@ configs/  assets/  envs/  scripts/  tests/
   `evo.sim2sim`.
 * SAM3 is gated, ManiSkill needs Vulkan, and Sim2Real needs the lab's files (`assets/*.yaml` groups with `local:`),
   which are not redistributed.
-* The released evaluator changed how it handles failed evaluation runs
-and aggregates sweeping results. The paper reports the original
-sweeping and insertion evaluations. See the [sweeping evaluation
-rules](experiments/sim2sim/README.md#evaluation-and-aggregation)
-and [insertion scoring rules](experiments/sim2real/README.md#evaluation).
 
 ## Sweeping and insertion: this release and the reported experiments
 
