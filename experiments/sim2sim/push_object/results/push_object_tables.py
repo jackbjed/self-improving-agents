@@ -2,10 +2,13 @@
 
     python3 push_object_tables.py [--data DIR] [--seed N] [--resamples N]
 
-Prints Markdown: Tables 1, 2, 6, 10, 11 and 12, the stress-test successes, the paired comparisons
-within programs (Sections 4.3-4.4), and the world-model budget overruns with the sensitivity of the
-results to them (Appendix H). Success is the judge's verdict; an episode that the harness stopped at
-its wall-clock limit counts as a failure."""
+Prints Markdown: successes on the primary and on the hard (stress-test) scenes, the inference-time
+ablations, success rates by evaluation distribution, the paired comparisons within programs,
+prediction error and ranking on matched decision states, high-precision costs, and the world-model
+budget overruns with the sensitivity of the results to them. Supplementary output, not in the
+report: the standard-protocol costs and the agreement between original and diagnostic reruns.
+README.md maps the printed headings to the report's table numbers. Success is the judge's verdict;
+an episode that the harness stopped at its wall-clock limit counts as a failure."""
 
 from __future__ import annotations
 
@@ -161,12 +164,12 @@ def by_session(std: list[Count | None], hp: list[Count | None]) -> list[str]:
 
 
 def successes_table(R: Results, evaluation: str, title: str) -> str:
-    """Table 1 (primary) and the stress test: successes per frozen program."""
+    """Successes per frozen program, on the primary or on the hard (stress-test) scenes."""
     rows = [[c, *by_session(*(R.counts(p, c, evaluation) for p in PROTOCOLS))] for c in CONDITIONS]
     return markdown(title, "Method | Standard | HP 1 | HP 2 | HP mean (%)", rows)
 
 
-TABLE2 = [  # (label, condition, evaluation, variant, protocols whose columns show the run)
+ABLATION_ROWS = [  # (label, condition, evaluation, variant, protocols whose columns show the run)
     ("EVO-MPC", "EVO-MPC", "primary", "final", PROTOCOLS),
     ("  without simulation", "EVO-MPC", "primary", "disabled", PROTOCOLS),
     ("  Oracle-MPC", "EVO-MPC", "primary", "oracle", PROTOCOLS),
@@ -178,9 +181,9 @@ TABLE2 = [  # (label, condition, evaluation, variant, protocols whose columns sh
 ]
 
 
-def table2(R: Results) -> str:
+def ablation_table(R: Results) -> str:
     rows = []
-    for label, c, evaluation, variant, shown in TABLE2:
+    for label, c, evaluation, variant, shown in ABLATION_ROWS:
         counts = (R.counts(p, c, evaluation, variant) if p in shown else [None] for p in PROTOCOLS)
         rows.append([label, *by_session(*counts)])
     note = (
@@ -188,10 +191,10 @@ def table2(R: Results) -> str:
         " identification (standard) or holds simulated friction and mass fixed (high precision)."
     )
     header = "Controller and variant | Standard | HP 1 | HP 2 | HP mean (%)"
-    return markdown("Table 2: inference-time ablations (successes of 90)", header, rows, note)
+    return markdown("Inference-time ablations (successes of 90)", header, rows, note)
 
 
-def table6(R: Results) -> str:
+def rates_table(R: Results) -> str:
     rows, stops = [], []
     for c in CONDITIONS:
         row = [c]
@@ -208,7 +211,10 @@ def table6(R: Results) -> str:
     cols = ("ID", "Dyn.", "Geom.", "Comb.", "Overall", "Hard")
     header = " | ".join(["Method"] + [f"{p} {x}" for p in ("Std", "HP") for x in cols])
     note = "§ includes episodes stopped at the harness's wall-clock limit, counted as failures: "
-    title = "Table 6: success rates (%); high precision: mean of the two session rates"
+    title = (
+        "Success rates by evaluation distribution (%); high precision: mean of the two"
+        " session rates"
+    )
     return markdown(title, header, rows, note + "; ".join(stops) if stops else "")
 
 
@@ -224,7 +230,7 @@ class Metric:
 
 LOWER_HIGHER, ONLY = "lower / higher after fitting", "only initial / only fitted agrees"
 POSE, COVERAGE = "pose_informative", "coverage_informative"
-TABLE10 = [
+PREDICTION_METRICS = [
     Metric("Translation error (mm), median", "translation_mm", np.median, discordant=LOWER_HIGHER),
     Metric("Rotation error (deg), median", "rotation_deg", np.median, discordant=LOWER_HIGHER),
     Metric("Position: rank correlation, median", "position_rank", np.median),
@@ -240,8 +246,8 @@ TABLE10 = [
 
 
 def metric_row(m: Metric, decisions: list[dict[str, str]], draws: np.ndarray) -> list:
-    """One row of Table 10, over the decisions of the metric's subset where both values are defined
-    (a rank correlation is not when the oracle's outcomes are all equal)."""
+    """One row of a prediction-diagnostics table, over the decisions of the metric's subset where
+    both values are defined (a rank correlation is not when the oracle's outcomes are all equal)."""
     initial, fitted = (
         np.array([float(d[f"{m.column}_{side}"] or "nan") for d in decisions]) * m.scale
         for side in ("initial", "fitted")
@@ -263,7 +269,7 @@ def metric_row(m: Metric, decisions: list[dict[str, str]], draws: np.ndarray) ->
     return [m.label, values, f"{delta(idx):+.3f} [{lo:+.3f}, {hi:+.3f}]", len(idx), paired]
 
 
-def table10(decisions: list[dict[str, str]], resamples: int, seed: int) -> str:
+def prediction_tables(decisions: list[dict[str, str]], resamples: int, seed: int) -> str:
     """Initial against fitted simulator parameters on the same decisions; 95 % intervals of the
     difference (fitted minus initial) from resampling whole scenes; exact two-sided binomial tests
     of the paired counts."""
@@ -273,12 +279,21 @@ def table10(decisions: list[dict[str, str]], resamples: int, seed: int) -> str:
         D = [d for d in decisions if d["protocol"] == protocol]
         n = len({d["scene"] for d in D})
         draws = np.random.default_rng(seed).integers(0, n, size=(resamples, n))
-        title = f"Table 10 ({protocol}, {D[0]['session']}): {len(D)} decisions in {n} scenes"
-        out.append(markdown(title, header, [metric_row(m, D, draws) for m in TABLE10]))
+        title = (
+            f"Prediction error and ranking on matched decision states ({protocol},"
+            f" {D[0]['session']}): {len(D)} decisions in {n} scenes"
+        )
+        out.append(markdown(title, header, [metric_row(m, D, draws) for m in PREDICTION_METRICS]))
     return "\n".join(out)
 
 
-def table11(R: Results, sessions: list[dict[str, str]]) -> str:
+COST_TITLES = {  # the high-precision table is the report's; the standard one is supplementary
+    "standard": "Supplementary: standard-protocol costs",
+    "high_precision": "High-precision costs",
+}
+
+
+def cost_tables(R: Results, sessions: list[dict[str, str]]) -> str:
     """Development (means over sessions) and execution (medians over all primary episodes)."""
     out = []
     header = (
@@ -305,12 +320,14 @@ def table11(R: Results, sessions: list[dict[str, str]]) -> str:
                 np.median([e.wm_replays for e in eps]),
             ]
             rows.append([c, len(S), *development, len(eps), *(f"{x:g}" for x in execution)])
-        out.append(markdown(f"Table 11 ({protocol}): computational cost", header, rows))
+        title = f"{COST_TITLES[protocol]} (development: mean over sessions; execution: median)"
+        out.append(markdown(title, header, rows))
     return "\n".join(out)
 
 
-def table12(R: Results) -> str:
-    """Original runs against diagnostic re-runs of the same program on the same scenes."""
+def rerun_agreement_table(R: Results) -> str:
+    """Original runs against diagnostic re-runs of the same program on the same scenes
+    (supplementary)."""
     rows = []
     for protocol, _, session in R.sessions:
         for rerun_variant in ("shadow", "shadow_locked", "counterfactual"):
@@ -327,7 +344,8 @@ def table12(R: Results) -> str:
     header = (
         "Protocol | Program | Runs | Scenes | Same verdict | Same commands | Same candidate counts"
     )
-    return markdown("Table 12: agreement between original and diagnostic runs", header, rows)
+    title = "Supplementary: agreement between original and diagnostic reruns"
+    return markdown(title, header, rows)
 
 
 @dataclass(frozen=True)
@@ -458,19 +476,27 @@ def read_csv(path: Path) -> list[dict[str, str]]:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--data", type=Path, default=Path(__file__).resolve().parent / "data")
-    ap.add_argument("--seed", type=int, default=0, help="seed of the scene resampling (Table 10)")
-    ap.add_argument("--resamples", type=int, default=2000, help="scene resamples (Table 10)")
+    ap.add_argument(
+        "--seed", type=int, default=0, help="seed of the scene resampling (prediction diagnostics)"
+    )
+    ap.add_argument(
+        "--resamples", type=int, default=2000, help="scene resamples (prediction diagnostics)"
+    )
     a = ap.parse_args()
     R = Results(Episode.from_row(r) for r in read_csv(a.data / "episodes.csv"))
     sections = [
-        successes_table(R, "primary", "Table 1: successes of 90 primary scenes per frozen program"),
-        table2(R),
-        table6(R),
-        successes_table(R, "stress", "Stress test: successes of 50 scenes per frozen program"),
+        successes_table(
+            R, "primary", "Success on primary scenes: successes of 90 per frozen program"
+        ),
+        ablation_table(R),
+        rates_table(R),
+        successes_table(
+            R, "stress", "Success on hard scenes (stress test): successes of 50 per frozen program"
+        ),
         paired_table(R),
-        table10(read_csv(a.data / "decisions.csv"), a.resamples, a.seed),
-        table11(R, read_csv(a.data / "sessions.csv")),
-        table12(R),
+        prediction_tables(read_csv(a.data / "decisions.csv"), a.resamples, a.seed),
+        cost_tables(R, read_csv(a.data / "sessions.csv")),
+        rerun_agreement_table(R),
         overrun_table(R),
         strict_tables(R),
     ]

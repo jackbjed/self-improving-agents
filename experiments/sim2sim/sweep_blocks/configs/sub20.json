@@ -1,5 +1,5 @@
 {
- "_about": "The 20-submission setting (the report's Fig. 14: C and D with the empty-view initialization): 20 target submissions of the same 5 development scenes, $320, 2000 MuJoCo episodes and 15 h for C and D.",
+ "_about": "The 20-submission setting (C and D with the empty-view initialization; not in the report): 20 target submissions of the same 5 development scenes, $320, 2000 MuJoCo episodes and 15 h for C and D.",
  "model": "claude-opus-5-5",
  "effort": "xhigh",
  "budget_usd": {

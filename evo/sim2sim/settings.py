@@ -1,5 +1,5 @@
 """The experiments' settings (the machine's are evo.config). The defaults are the report's main
-setting (Table 1: 5 submissions x 5 development scenes, $80, 300 practice episodes); a JSON file
+setting (Section 4.1: 5 submissions x 5 development scenes, $80, 300 practice episodes); a JSON file
 given with --config overrides any of them (experiments/sim2sim/sweep_blocks/configs/), and every
 session's manifest records the values it ran with."""
 

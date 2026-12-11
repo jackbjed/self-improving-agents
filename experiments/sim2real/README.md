@@ -1,7 +1,7 @@
 # Sim2Real: MuJoCo practice, a physical Franka Panda as the target
 
 Two tasks, each a directory here. The accompanying project report covers insertion only (Section 4.1, Appendix C,
-Figs. 4-6); the sweeping task's files are included, but its runs are not reported.
+Figures 5-8); the sweeping task's files are included, but its runs are not reported.
 
 | task | `task.txt` (round 0) | `task_feedback.txt` (feedback rounds) | `real.yaml` (physical runs) |
 |---|---|---|---|
@@ -126,7 +126,7 @@ rig's limits above.
 
 ```bash
 # [sim] a program in a world on fresh seeds, judged by the world's own success(); with --session, every saved version
-# (versions 0 to N) in each of the session's worlds K1, K2 (worlds/wNN.py), as in the report's Fig. 4
+# (versions 0 to N) in each of the session's worlds K1, K2 (worlds/wNN.py), as in the report's Figure 5
 python -m evo.sim2real.evaluate sim --session $R/evo_r1 --versions 0-N --worlds K1,K2 --seeds 2001-2030 --out $R/matrix
 python -m evo.sim2real.evaluate sim --program $R/evo_r1/program.py --world $R/evo_r1/worlds/wNN.py --seeds 2001-2030 --out $R/eval
 

@@ -64,7 +64,7 @@ def test_incomplete_runs_have_no_count(results):
     assert T.mean_rate([(65, 90), None]) is None
 
 
-PRIMARY = {  # successes of 90 per frozen program (Table 1)
+PRIMARY = {  # successes of 90 per frozen program (primary scenes)
     "standard": dict(A_1=42, B_1r=75, C_1=88, EVO_1r=88, EVO_MPC_1r=72, AEVO_MPC_1r=84),
     "high_precision": dict(
         A_1=0,
@@ -80,7 +80,7 @@ PRIMARY = {  # successes of 90 per frozen program (Table 1)
         AEVO_MPC_2=44,
     ),
 }
-ABLATIONS = {  # (protocol, session, evaluation, variant): successes of 90 (Table 2)
+ABLATIONS = {  # (protocol, session, evaluation, variant): successes of 90, ablations
     ("standard", "EVO_MPC_1r", "primary", "disabled"): 69,
     ("standard", "EVO_MPC_1r", "primary", "oracle"): 79,
     ("standard", "AEVO_MPC_1r", "primary", "disabled"): 82,

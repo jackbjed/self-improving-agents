@@ -1,8 +1,8 @@
 # Object pushing: result data and table scripts
 
-The numerical records behind the object-pushing results of the report (Sections 4.2-4.4, Appendices
-D, G and H; Tables 1, 2, 6, 10, 11 and 12), reduced to four CSV files, and a script that regenerates
-the tables and the paired statistics from them.
+The numerical records behind the object-pushing results of the report (Sections 4.2-4.4 and Appendices
+D, F and G), reduced to four CSV files, and a script that regenerates the tables and the paired
+statistics from them. [The report's tables](#the-reports-tables) maps the script's output to the report.
 
 All results are simulation to simulation. The programs practise and plan in MuJoCo worlds and are
 judged in ManiSkill 3 (two ARX X5 arms push a letter-shaped object onto a matching region within
@@ -16,7 +16,7 @@ privileged copy of the ManiSkill target. Nothing here was run on a physical robo
 |---|---|
 | `data/episodes.csv` | one row per evaluation episode (4,740) |
 | `data/sessions.csv` | one row per evaluated program and its development session (17) |
-| `data/decisions.csv` | the 635 planning decisions of the counterfactual analysis (Table 10) |
+| `data/decisions.csv` | the 635 planning decisions of the counterfactual analysis (prediction error and ranking) |
 | `data/excluded_attempts.csv` | 66 attempts that were set aside and enter no result |
 | `push_object_tables.py` | prints the tables (Markdown) |
 
@@ -26,9 +26,9 @@ The files were reduced from the full experiment records, which are not public.
 
 `episodes.csv` holds every episode of the completed evaluations of the 17 evaluated programs, none left out: the
 primary evaluations on the 90 held-out scenes of each protocol with all their variants, the stress test, the pinned
-ablation on both, and the counterfactual re-runs behind Table 10. No episode of these evaluations ended in a harness
-failure. The two episodes the harness stopped at their wall-clock limit before a verdict are kept and counted as
-failures (`wall_clock_stop`).
+ablation on both, and the counterfactual re-runs behind the prediction diagnostics. No episode of these evaluations
+ended in a harness failure. The two episodes the harness stopped at their wall-clock limit before a verdict are kept
+and counted as failures (`wall_clock_stop`).
 
 Attempts set aside during the experiments are listed in `excluded_attempts.csv` and enter no count: four
 standard-protocol sessions whose first launch failed in the harness (each was run again, its name ending in `r`);
@@ -37,7 +37,7 @@ started again, and the reported runs cover every scene); and episodes moved asid
 again in place, whose new run is the one in `episodes.csv`. Each row quotes the reason recorded when the attempt was set aside. Smoke tests and pipeline checks
 on development scenes are not listed: none of them ran a held-out episode of a reported program and variant.
 
-Two additions were made after the first release (2026-12-11); both are post hoc.
+Two additions were made after the first release (`v1.0`, 2026-12-10) and published on 2026-12-11; both are post hoc.
 
 The standard protocol's C session, `C_1` (condition `C`: practice in the unchanged standard starting world), was
 launched after the original standard results had been seen, with the same code, caps ($80, 10 h) and evaluator as the
@@ -63,10 +63,28 @@ earlier ones, which ran one session at a time; their wall times are not directly
 
 The script needs only Python 3.11 with numpy and scipy (the repository's `.venv` has both).
 
-It prints Tables 1, 2, 6, 10, 11 and 12, the stress-test successes, the paired comparisons within
+It prints the tables listed below, each under a descriptive heading, the paired comparisons within
 programs, and the world-model budget overruns with the results under strict scoring. The intervals of
-Table 10 come from 2,000 resamples of whole scenes (`--seed`, `--resamples`); their ends vary by a
-few hundredths between seeds.
+the prediction-error tables come from 2,000 resamples of whole scenes (`--seed`, `--resamples`); their
+ends vary by a few hundredths between seeds.
+
+### The report's tables
+
+Elsewhere the repository names the object-pushing tables by title; this is their one mapping to the
+report's numbers.
+
+| Report | The script's heading |
+|---|---|
+| Table 2, object-pushing success on primary and hard scenes | "Success on primary scenes" and "Success on hard scenes (stress test)" |
+| Table 5, object-pushing success rates by evaluation distribution | "Success rates by evaluation distribution (%)" |
+| Table 6, inference-time ablations | "Inference-time ablations (successes of 90)" |
+| Table 7, prediction error and ranking on matched decision states | "Prediction error and ranking on matched decision states", one per protocol |
+| Table 8, high-precision object-pushing costs | "High-precision costs" |
+| The paired tests of Sections 4.3 and 4.4, including the 90-scene high-precision Oracle-MPC comparisons | "Paired comparisons within programs (same scenes)" |
+| The budget overruns of Appendix G | "World-model budget overruns" and the two "Strict scoring" tables |
+| Supplementary, not in the report | "Supplementary: standard-protocol costs"; "Supplementary: agreement between original and diagnostic reruns" (its `counterfactual` rows are the reruns' agreement that the report states with Table 7 and in Appendix F) |
+
+The report's Table 4 (development conditions) and Figures 2, 9 and 10 are not printed by the script.
 
 Conventions. Success is the judge's verdict at the protocol's coverage threshold. An episode that the
 harness stopped at its 1,500 s wall-clock limit before a verdict counts as a failure (two stress-test
@@ -107,8 +125,8 @@ world-model computing exceeded the 600 s budget.
   only, for the two EVO-MPC sessions; their 60 out-of-distribution scenes were added post hoc, see
   above); `shadow` and `shadow_locked`, diagnostic re-runs in which the program's own world answers
   and the oracle is also queried inside each call, its answers unused;
-  `counterfactual`, a shadow re-run of `final` that recorded the decision states for Table 10
-  (standard: `test_id` and `ood_dynamics`; high precision: session 1, `test_id`).
+  `counterfactual`, a shadow re-run of `final` that recorded the decision states for the prediction
+  diagnostics (standard: `test_id` and `ood_dynamics`; high precision: session 1, `test_id`).
 
 ## Columns
 
@@ -135,7 +153,8 @@ world-model computing exceeded the 600 s budget.
 | `candidate_digest` | SHA-256 prefix of the ordered candidate counts of the simulation calls |
 
 The world-model columns are empty when the episode had no world model (programs without one,
-`disabled`) and for the two wall-clock stops. The digests serve the agreement counts of Table 12.
+`disabled`) and for the two wall-clock stops. The digests serve the supplementary agreement counts
+between original and diagnostic reruns.
 
 `sessions.csv`: `protocol`, `condition`, `session`; `cost_usd`, the API-equivalent cost of the
 development session's model use; `practice_episodes` and `world_check_episodes`, simulator episodes
@@ -163,5 +182,5 @@ verbatim from the record written when it was set aside.
 Episode logs, world-model logs, images, videos, trajectories, session transcripts and agent notes
 (the evaluated programs, their worlds and the scene files are in `../programs` and `../scenes`).
 Results that need these records are not regenerated here,
-for example the friction-estimate correlations, the pushes after the first 90 % coverage estimate,
-the trust-gate counts and the failure analyses of Tables 14 and 15.
+for example the friction-estimate correlations, the pushes and failures after the first 90 % coverage
+estimate (the dashed curves of the report's Figure 2) and the trust-gate counts.

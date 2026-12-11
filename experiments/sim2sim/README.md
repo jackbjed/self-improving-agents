@@ -2,8 +2,8 @@
 
 The agent practises in MuJoCo (worlds of its own) and its programs are judged in ManiSkill 3: RoboDojo's
 `sweep_blocks` task, two ARX X5 arms that must sweep three blocks into a dustpan with a brush in 40 s. This is transfer
-between simulators, not to a physical robot (the accompanying project report: Section 4.1, Appendix B, Tables 3 and
-4, Figs. 2 and 3). Code: `evo/sim2sim/`; the report's scene sets and settings: `sweep_blocks/`.
+between simulators, not to a physical robot (the accompanying project report: Section 4.1, Appendix B, Tables 1 and
+3, Figures 3 and 4). Code: `evo/sim2sim/`; the report's scene sets and settings: `sweep_blocks/`.
 
 The conditions (the report's Table 3):
 
@@ -65,8 +65,8 @@ python -m evo.sim2sim.launch evaluate --root runs/sim2sim/r1               # no 
 - **B-1000**: a root prepared with `experiments/sim2sim/sweep_blocks/configs/b1000.json` and initialized with
   `init --init-from runs/sim2sim/r1` (the same zero-shot program and world, no model call), then `run --cond B`.
 - **Repeating A** means a new zero-shot program: a new root (`prepare`, `init`).
-- **Empty-view initialization** (the "empty world" rows of the report's Table 4: the builder sees the
-  cell with nothing on the table; its text says so):
+- **Empty-view initialization** (not in the report: the builder sees the cell with nothing on the
+  table; its text says so):
   `init --empty-view --program-from runs/sim2sim/r1` in a new root, then `run --cond C|D|E`. With 20 submissions
   per session: prepare that root with `experiments/sim2sim/sweep_blocks/configs/sub20.json`.
 - `init --step A` / `--step world` run the two initialization sessions separately.
@@ -111,9 +111,10 @@ The `errors` of an evaluation count the program's own endings only (it raised, o
 python -m evo.sim2sim.aggregate runs/sim2sim/r1 runs/sim2sim/r2 runs/sim2sim/b1000=B-1000 --out runs/sim2sim/table
 ```
 
-prints, per condition, the columns of the report's Table 4: the success rates as mean ± sample standard deviation over
-runs (overall: ID, OOD-visual and OOD-spatial, 70 scenes; the stress splits apart), the cost, the session's wall time
-and its practice episodes. Every run found is counted unless `--select FILE.json` names the runs of each group.
+prints, per condition, the columns of the report's Table 1 (sweeping results): the success rates as mean ± sample
+standard deviation over runs (overall: ID, OOD-visual and OOD-spatial, 70 scenes; the stress splits apart), the cost,
+the session's wall time and its practice episodes. Every run found is counted unless `--select FILE.json` names the
+runs of each group.
 
 Every cell says how many runs it is over (`n`): a run that was not evaluated on all of a column's splits is not in
 that column, and a standard deviation is given from two runs on. No table is made, and the command exits with status
@@ -123,7 +124,7 @@ column were evaluated on different numbers of episodes, or when an evaluation is
 `--count-harness-failures` makes the table all the same, with those episodes counted as failures and their number
 printed under it. These checks were added after the reported experiments
 ([what changed](../../README.md#sweeping-and-insertion-this-release-and-the-reported-experiments)); the report's
-Table 4 was made without them.
+Table 1 was made without them.
 
 Any program on any scene set, and new sets from any seeds:
 

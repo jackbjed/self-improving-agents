@@ -34,7 +34,7 @@ its workspace; a launcher outside the agent enforces the budget and the time lim
 
 | Experiment | Report | Code | Commands |
 |---|---|---|---|
-| Sim2Sim object pushing: EVO, EVO-MPC, Ada-EVO-MPC, Oracle-MPC, ablations, stress test, prediction diagnostics; standard (90 %) and high-precision (95 %) protocols | §3.2–3.3, §4.2–4.4, App. A, D–I | `evo/sim2sim/push_object/`, `evo/world_model/` | [experiments/sim2sim/push_object](experiments/sim2sim/push_object/README.md) |
+| Sim2Sim object pushing: EVO, EVO-MPC, Ada-EVO-MPC, Oracle-MPC, ablations, stress test, prediction diagnostics; standard (90 %) and high-precision (95 %) protocols | §3.2–3.3, §4.2–4.4, App. A, D–G | `evo/sim2sim/push_object/`, `evo/world_model/` | [experiments/sim2sim/push_object](experiments/sim2sim/push_object/README.md) |
 | Sim2Sim sweeping (RoboDojo `sweep_blocks`), conditions A–F and B-1000 | §4.1, App. B | `evo/sim2sim/` | [experiments/sim2sim](experiments/sim2sim/README.md) |
 | Sim2Real insertion on a Franka Panda: EVO, fixed-simulator and no-simulator baselines | §4.1, App. C | `evo/sim2real/` | [experiments/sim2real](experiments/sim2real/README.md) |
 
