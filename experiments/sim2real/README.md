@@ -168,9 +168,7 @@ Differences from the experiments in the report:
 * The released Sim2Real implementation uses recorded execution
 episodes as feedback. In the reported experiments, all
 conditions additionally received platform documentation
-describing the robot's controller and hardware. The EVO and
-fixed-simulator conditions also received episode setup
-descriptions and controller logs for guarded motions.
+describing the robot's controller and hardware. 
 * The session texts are kept word for word, as the reported sessions were given them. Two passages mention what this
   release handles differently: images from `robot.ask` (not available here) and a simulated final evaluation (not run
   automatically here: `evo.sim2real.evaluate sim` runs it).
