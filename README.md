@@ -163,8 +163,7 @@ configs/  assets/  envs/  scripts/  tests/
 ## Sweeping and insertion: this release and the reported experiments
 
 For the sweeping and insertion experiments, the code, settings, task texts, prompts and frozen scene sets are those
-of the reported experiments, with the differences below. Their numbers were not recomputed with this release, and their
-records are not in this repository. (The object-pushing experiments are described above and in their own README.)
+of the reported experiments, with the differences below. (The object-pushing experiments are described above and in their own README.)
 
 **Protocol and dependencies**
 
