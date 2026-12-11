@@ -39,6 +39,18 @@
   "world_used_at_evaluation": false
  },
  {
+  "path": "standard/fixed_world/session_1",
+  "protocol": "standard",
+  "condition": "C",
+  "session": "C_1",
+  "files": {
+   "program.py": "f67b73879b49eaeba29857c7a5eee69b92fd702e9f4fb5a4b6dff41675f5b079",
+   "world.py": "../../starting_world.py"
+  },
+  "world_used_at_evaluation": false,
+  "note": "added after the original standard-protocol results had been seen (session 2026-12-10, evaluated 2026-12-11); not the high-precision C_1"
+ },
+ {
   "path": "standard/evo/session_1",
   "protocol": "standard",
   "condition": "EVO",

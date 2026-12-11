@@ -2,6 +2,7 @@ protocol,condition,session,cost_usd,practice_episodes,world_check_episodes,dev_w
 standard,Ada-EVO-MPC,AEVO_MPC_1r,28.16758,276,1,15642.1,5,25,3cec904a2afe057f
 standard,A,A_1,,,,,,,585fa88b6b66c5d6
 standard,B,B_1r,7.97256,0,0,1514.4,5,25,19eaca4a87dae389
+standard,C,C_1,27.79324,215,0,5656.6,5,25,f67b73879b49eaeb
 standard,EVO,EVO_1r,27.84996,291,0,5807.7,5,25,820738e952485095
 standard,EVO-MPC,EVO_MPC_1r,34.22994,283,2,23854.8,5,25,34b793390b2e8078
 high_precision,Ada-EVO-MPC,AEVO_MPC_1,25.06865,236,0,19970.8,3,15,9d22fd34f80a772e

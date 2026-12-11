@@ -18,6 +18,8 @@ are not part of the framework's code.
 `fixed_world` (C), `evo`, `evo_mpc` or `ada_evo_mpc`. `MANIFEST.json` gives each file's sha256 and
 each entry's protocol, condition and session name in the experiment records; for the zero-shot program and the
 starting world it also gives the session's model use. Condition C's sessions practised in the unchanged starting world,
-so their `world.py` entry points to `../../starting_world.py`.
+so their `world.py` entry points to `../../starting_world.py`. The standard protocol's C session
+(`standard/fixed_world/session_1`) was added after the original standard results had been seen (its entry's `note`);
+sessions are identified by protocol and name, so it is distinct from the high-precision `C_1`.
 
 Evaluating them calls no model: see [../README.md](../README.md#the-evaluated-programs).

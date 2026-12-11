@@ -57,13 +57,15 @@ def test_wall_clock_stop_counts_as_failure(results):
 
 
 def test_incomplete_runs_have_no_count(results):
-    oracle = results.run("high_precision", "EVO_MPC_1", variant="oracle")  # in-distribution only
-    assert len(oracle) == 30 and T.count(oracle) is None
+    shadow = results.run("high_precision", "EVO_MPC_1", variant="shadow")  # in-distribution only
+    assert len(shadow) == 30 and T.count(shadow) is None
+    oracle = results.run("high_precision", "EVO_MPC_1", variant="oracle")
+    assert T.count({s: e for s, e in oracle.items() if s.startswith("test_id/")}) is None
     assert T.mean_rate([(65, 90), None]) is None
 
 
 PRIMARY = {  # successes of 90 per frozen program (Table 1)
-    "standard": dict(A_1=42, B_1r=75, EVO_1r=88, EVO_MPC_1r=72, AEVO_MPC_1r=84),
+    "standard": dict(A_1=42, B_1r=75, C_1=88, EVO_1r=88, EVO_MPC_1r=72, AEVO_MPC_1r=84),
     "high_precision": dict(
         A_1=0,
         B_1=68,
@@ -86,6 +88,8 @@ ABLATIONS = {  # (protocol, session, evaluation, variant): successes of 90 (Tabl
     ("standard", "AEVO_MPC_1r", "primary", "oracle_locked"): 86,
     ("high_precision", "EVO_MPC_1", "primary", "disabled"): 43,
     ("high_precision", "EVO_MPC_2", "primary", "disabled"): 4,
+    ("high_precision", "EVO_MPC_1", "primary", "oracle"): 83,  # 60 of its 90 scenes added post hoc
+    ("high_precision", "EVO_MPC_2", "primary", "oracle"): 36,
     ("high_precision", "AEVO_MPC_1", "primary", "disabled"): 80,
     ("high_precision", "AEVO_MPC_2", "primary", "disabled"): 53,
     ("high_precision", "AEVO_MPC_1", "pinned", "final"): 72,
@@ -118,6 +122,37 @@ def test_paired_comparison_with_the_oracle(results):
         strict=True,
     )
     assert strict.discordant == (4, 15) and strict.mcnemar_p == pytest.approx(0.0192, abs=1e-4)
+
+
+@pytest.mark.parametrize(
+    "session,discordant,joint,p",
+    [("EVO_MPC_1", (3, 21), 62, 4650 / 2**24), ("EVO_MPC_2", (20, 13), 23, 0.2962)],
+)
+def test_high_precision_paired_comparison_with_the_oracle(results, session, discordant, joint, p):
+    c = T.paired(
+        results.run("high_precision", session),
+        results.run("high_precision", session, variant="oracle"),
+    )
+    assert (c.scenes, c.discordant, c.joint) == (90, discordant, joint)
+    assert c.mcnemar_p == pytest.approx(p, abs=1e-4)
+
+
+def test_standard_c_session_is_its_own_session(results):
+    """The standard protocol's C session (added after the original standard results); the
+    high-precision C_1 is another session."""
+    primary, stress = results.run("standard", "C_1"), results.run("standard", "C_1", "stress")
+    splits = ("test_id", "ood_dynamics", "ood_geometry", "ood_combinations")
+    assert [T.count(primary, s) for s in splits] == [(30, 30), (20, 20), (18, 20), (20, 20)]
+    assert T.count(primary) == (88, 90)
+    assert [T.count(stress, s) for s in ("hard", "hard_ext")] == [(22, 30), (13, 20)]
+    assert T.count(stress) == (35, 50)
+    assert T.count(results.run("high_precision", "C_1")) == (50, 90)
+    sessions = {(r["protocol"], r["session"]): r for r in T.read_csv(DATA / "sessions.csv")}
+    c = sessions["standard", "C_1"]
+    assert (c["condition"], float(c["cost_usd"])) == ("C", 27.79324)
+    assert int(c["practice_episodes"]) == 215
+    assert (int(c["target_submissions"]), int(c["target_episodes"])) == (5, 25)
+    assert c["program_sha256"] != sessions["high_precision", "C_1"]["program_sha256"]
 
 
 def test_strict_scoring_fails_over_budget_successes(results):

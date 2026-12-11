@@ -14,7 +14,7 @@ revise them online, e.g. by replaying executed pushes). Every developed conditio
 |---|---|---|
 | coverage the judge requires | 90 % | 95 % |
 | target submissions × development scenes | 5 × 5 | 3 × 5 |
-| sessions per developed condition | 1 (no C) | 2 |
+| sessions per developed condition | 1 (C added later, see below) | 2 |
 | practice episodes, model budget | 300, $80 | 300, $80 |
 
 The protocol is a setting of each configuration (`"protocol"`); the launcher and the evaluators export it to every
@@ -51,7 +51,9 @@ each protocol, and the final program of every development session, with the sess
 each protocol, built by a separate world-building session, is `programs/<protocol>/starting_world.py`, with the notes
 that session left for the C and EVO sessions. These files were written by the coding agent (Claude Code) during the
 development sessions; they are the experimental objects the paper analyses and are not formatted, linted or edited.
-`MANIFEST.json` lists each file's sha256, protocol, condition and session.
+`MANIFEST.json` lists each file's sha256, protocol, condition and session. The standard protocol's C session
+(`programs/standard/fixed_world/session_1`, session `C_1` of the standard protocol) was developed and evaluated after
+the original standard results had been seen; it is not the high-precision `C_1`.
 
 Evaluate one on a few development scenes (no model call; needs the SAM3 service and a GPU):
 

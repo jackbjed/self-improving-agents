@@ -402,7 +402,8 @@ def paired_table(R: Results) -> str:
     note = (
         "Differences: variant minus reference, median of the per-scene differences over the jointly"
         " solved scenes. Exact two-sided McNemar and two-sided Wilcoxon signed-rank tests, all"
-        " exploratory. High-precision oracle runs cover the 30 in-distribution scenes only."
+        " exploratory. High-precision oracle runs: the 60 out-of-distribution scenes were added"
+        " after the 30 in-distribution results had been seen (post hoc)."
     )
     return markdown("Paired comparisons within programs (same scenes)", header, rows, note)
 

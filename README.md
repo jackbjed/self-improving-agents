@@ -103,9 +103,10 @@ unset EVO_CLAUDE_CMD
 
 ## Evaluating the generated programs
 
-`experiments/sim2sim/push_object/programs/` holds every object-pushing program the report evaluates (16: the shared
-zero-shot program and the final program of each development session, per protocol), with their worlds and a manifest of
-hashes, protocols, conditions and sessions. They were written by the coding agent during the development sessions and
+`experiments/sim2sim/push_object/programs/` holds every object-pushing program the report evaluates (17: the shared
+zero-shot program and the final program of each development session, per protocol; the standard protocol's C session
+was added after its other results had been seen), with their worlds and a manifest of hashes, protocols, conditions and
+sessions. They were written by the coding agent during the development sessions and
 are kept byte for byte as evaluated: they are experimental artifacts, excluded from this repository's formatting and
 lint checks. The [object-pushing README](experiments/sim2sim/push_object/README.md) gives the commands for every
 evaluation variant (without simulation, the dynamics lock, the pinned-parameter ablations, the stress test, Oracle-MPC

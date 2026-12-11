@@ -87,7 +87,7 @@ def test_the_two_protocols_configurations():
 def test_the_frozen_programs_match_their_manifest():
     manifest = json.loads((P / "programs" / "MANIFEST.json").read_text())
     programs = [e for e in manifest if e["condition"] != "starting world"]
-    assert len(programs) == 16 and sum(e["protocol"] == "standard" for e in programs) == 5
+    assert len(programs) == 17 and sum(e["protocol"] == "standard" for e in programs) == 6
     for e in manifest:
         folder = (
             P / "programs" / (e["path"] if e["condition"] != "starting world" else e["protocol"])

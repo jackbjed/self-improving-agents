@@ -14,17 +14,17 @@ privileged copy of the ManiSkill target. Nothing here was run on a physical robo
 
 | File | Content |
 |---|---|
-| `data/episodes.csv` | one row per evaluation episode (4,480) |
-| `data/sessions.csv` | one row per evaluated program and its development session (16) |
+| `data/episodes.csv` | one row per evaluation episode (4,740) |
+| `data/sessions.csv` | one row per evaluated program and its development session (17) |
 | `data/decisions.csv` | the 635 planning decisions of the counterfactual analysis (Table 10) |
-| `data/excluded_attempts.csv` | 32 attempts that were set aside and enter no result |
+| `data/excluded_attempts.csv` | 66 attempts that were set aside and enter no result |
 | `push_object_tables.py` | prints the tables (Markdown) |
 
 The files were reduced from the full experiment records, which are not public.
 
 ## What the data cover
 
-`episodes.csv` holds every episode of the completed evaluations of the 16 evaluated programs, none left out: the
+`episodes.csv` holds every episode of the completed evaluations of the 17 evaluated programs, none left out: the
 primary evaluations on the 90 held-out scenes of each protocol with all their variants, the stress test, the pinned
 ablation on both, and the counterfactual re-runs behind Table 10. No episode of these evaluations ended in a harness
 failure. The two episodes the harness stopped at their wall-clock limit before a verdict are kept and counted as
@@ -36,6 +36,23 @@ episodes of evaluations stopped during a GPU out-of-memory incident or with a st
 started again, and the reported runs cover every scene); and episodes moved aside after a harness error and run
 again in place, whose new run is the one in `episodes.csv`. Each row quotes the reason recorded when the attempt was set aside. Smoke tests and pipeline checks
 on development scenes are not listed: none of them ran a held-out episode of a reported program and variant.
+
+Two additions were made after the first release (2026-12-11); both are post hoc.
+
+The standard protocol's C session, `C_1` (condition `C`: practice in the unchanged standard starting world), was
+launched after the original standard results had been seen, with the same code, caps ($80, 10 h) and evaluator as the
+other standard sessions, and its final program was evaluated on the same 90 primary and 50 stress scenes (140 rows in
+`episodes.csv`, one in `sessions.csv`). In its first primary pass 34 episodes failed in the harness (GPU memory and device
+errors: too many episodes at once on a shared GPU); they were moved aside and run again in place with fewer at once (34
+rows in `excluded_attempts.csv`).
+Sessions are identified by protocol and name: the standard `C_1` and the high-precision `C_1` are different sessions.
+
+The high-precision Oracle-MPC runs
+of the two EVO-MPC sessions (`oracle`, `EVO_MPC_1` and `EVO_MPC_2`) first covered the 30 `test_id` scenes. The other
+60 primary scenes (`ood_dynamics`, `ood_geometry`, `ood_combinations`) were run after those 30-scene results had been
+seen, with the same frozen programs and worlds, oracle code, budgets and scoring; the 30 earlier episodes are kept
+unchanged (120 rows added, none changed). The two new runs ran at the same time, under a higher machine load than the
+earlier ones, which ran one session at a time; their wall times are not directly comparable.
 
 ## Regenerating the tables
 
@@ -67,7 +84,7 @@ world-model computing exceeded the 600 s budget.
   `high_precision` (95 %, three submissions). They have different starting programs, practice worlds
   and primary scenes.
 - **Conditions**: `A` the shared zero-shot starting program; `B` target feedback only; `C` a fixed
-  practice world (high precision only); `EVO` an editable practice world; `EVO-MPC` adds simulated
+  practice world (the standard protocol's C session was added later, see above); `EVO` an editable practice world; `EVO-MPC` adds simulated
   planning, with the simulator's physical parameters fixed within an episode; `Ada-EVO-MPC` may also
   update them during execution. Sessions: one per condition in the standard protocol (names ending in `r` are re-runs of a
   first launch that failed in the harness, see `excluded_attempts.csv`), two at high precision.
@@ -86,9 +103,10 @@ world-model computing exceeded the 600 s budget.
   their reconstruction function, so no rollout was made and the results equal `disabled`); `locked`,
   with the framework's dynamics lock, which refuses changes to the simulated physical parameters after
   the first build; `oracle` (Oracle-MPC) and `oracle_locked`, the simulation requests answered by the
-  privileged target copy, whose computing is not charged to the budget (high precision: the 30
-  `test_id` scenes only); `shadow` and `shadow_locked`, diagnostic re-runs in which the program's own
-  world answers and the oracle is also queried inside each call, its answers unused;
+  privileged target copy, whose computing is not charged to the budget (high precision: `oracle`
+  only, for the two EVO-MPC sessions; their 60 out-of-distribution scenes were added post hoc, see
+  above); `shadow` and `shadow_locked`, diagnostic re-runs in which the program's own world answers
+  and the oracle is also queried inside each call, its answers unused;
   `counterfactual`, a shadow re-run of `final` that recorded the decision states for Table 10
   (standard: `test_id` and `ood_dynamics`; high precision: session 1, `test_id`).
 
