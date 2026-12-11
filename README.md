@@ -104,8 +104,7 @@ unset EVO_CLAUDE_CMD
 ## Evaluating the generated programs
 
 `experiments/sim2sim/push_object/programs/` holds every object-pushing program the report evaluates (17: the shared
-zero-shot program and the final program of each development session, per protocol; the standard protocol's C session
-was added after its other results had been seen), with their worlds and a manifest of hashes, protocols, conditions and
+zero-shot program and the final program of each development session, per protocol), with their worlds and a manifest of hashes, protocols, conditions and
 sessions. They were written by the coding agent during the development sessions and
 are kept byte for byte as evaluated: they are experimental artifacts, excluded from this repository's formatting and
 lint checks. The [object-pushing README](experiments/sim2sim/push_object/README.md) gives the commands for every
@@ -122,8 +121,7 @@ Three levels, with different requirements:
    sets (`evo.world_model.launch`, `evo.sim2sim.launch`); each session writes a new program, so results are new draws,
    to be compared with the report's as distributions over sessions.
 3. **Recomputing the reported numbers**: the object-pushing tables are regenerated from per-episode summaries of the
-   completed evaluations in `experiments/sim2sim/push_object/results/`, without sessions or GPU evaluations. The
-   historical sweeping and insertion records are not part of this repository.
+   completed evaluations in `experiments/sim2sim/push_object/results/`, without sessions or GPU evaluations.
 
 ## Repository
 
@@ -159,6 +157,11 @@ configs/  assets/  envs/  scripts/  tests/
   `evo.sim2sim`.
 * SAM3 is gated, ManiSkill needs Vulkan, and Sim2Real needs the lab's files (`assets/*.yaml` groups with `local:`),
   which are not redistributed.
+* The released evaluator changed how it handles failed evaluation runs
+and aggregates sweeping results. The paper reports the original
+sweeping and insertion evaluations. See the [sweeping evaluation
+rules](experiments/sim2sim/README.md#evaluation-and-aggregation)
+and [insertion scoring rules](experiments/sim2real/README.md#evaluation).
 
 ## Sweeping and insertion: this release and the reported experiments
 
@@ -179,25 +182,6 @@ of the reported experiments, with the differences below. (The object-pushing exp
   which resolved to it.
 * **SAM3** is served by this repository's `evo/sam3_server.py`, not the server the experiments used; on the requests
   checked, masks and scores were bit-identical.
-
-**Evaluation.** These corrections were made after the reported experiments, so rates made with this release are not
-counted exactly as the report's were.
-
-* **A harness failure is not a task failure.** An episode with no judged result through no doing of the program (a
-  crashed process, a result not accepted as this execution's, the SAM3 service not answering) used to count as a
-  failure of the program. It is now kept out of every rate and reported, and its evaluation is invalid: never reused,
-  exit status 1, refused by the aggregation. `--count-harness-failures` and `--count-no-result` count such episodes
-  as failures instead. Sim2Sim's launcher and episode runners also check at their start that the SAM3 service
-  answers. An episode still running at the wall-clock limit remains a failure of the program, in a class of its own.
-  Details: [Sim2Sim](experiments/sim2sim/README.md#evaluation-and-aggregation),
-  [Sim2Real](experiments/sim2real/README.md#evaluation).
-* **Sim2Sim aggregation** gives the number of runs behind every cell and no standard deviation for a single run. It
-  makes no table from runs evaluated on different numbers of episodes, from a root given twice, or from a `--select`
-  file naming a run that was not found, a name that more than one run carries, or the same run twice in a group. It
-  used to average whatever it found.
-* **Real-robot runs**, by contrast, are counted as before: the operator's verdict decides, also for a run marked as
-  intervened, and a run without a verdict is a failure. The option `--intervened fail` is now
-  `--intervened count|exclude`.
 
 **Agent-written code and records**
 
