@@ -172,9 +172,7 @@ of the reported experiments, with the differences below. (The object-pushing exp
 
 * **Sim2Real feedback.** The released Sim2Real runner uses recorded episodes
   as feedback. In the reported experiments, all conditions also received
-  notes on the robot hardware and controller. EVO and the fixed-simulator
-  condition additionally received episode setup descriptions and controller
-  logs for guarded motions. See the [feedback protocol](experiments/sim2real/README.md#the-feedback-protocol-of-this-release-episodes-only).
+  notes on the robot hardware and controller. See the [feedback protocol](experiments/sim2real/README.md#the-feedback-protocol-of-this-release-episodes-only).
 * **Sim2Real sweeping.** The release also includes code for physical
   sweeping. The paper evaluates sweeping in simulation and insertion
   on the physical robot.
