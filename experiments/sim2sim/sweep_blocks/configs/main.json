@@ -1,5 +1,5 @@
 {
- "_about": "The report's main setting (Table 1: A, B, C, EVO = D, E, F): A $20 and 3 h; the shared world's construction $30, 3 h and 40 world checks; B to F $80 and 10 h each; B, C, D, F at most 5 target submissions, each on the first 5 scenes of the 20-scene development panel; C, D, E 300 MuJoCo episodes and F 300 target-simulator episodes (practice episodes and scene checks together).",
+ "_about": "The report's main setting (Table 3: A, B, C, EVO = D, E, F): A $20 and 3 h; the shared world's construction $30, 3 h and 40 world checks; B to F $80 and 10 h each; B, C, D, F at most 5 target submissions, each on the first 5 scenes of the 20-scene development panel; C, D, E 300 MuJoCo episodes and F 300 target-simulator episodes (practice episodes and scene checks together).",
  "model": "claude-opus-5-5",
  "effort": "xhigh",
  "budget_usd": {

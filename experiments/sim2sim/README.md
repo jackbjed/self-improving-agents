@@ -2,10 +2,10 @@
 
 The agent practises in MuJoCo (worlds of its own) and its programs are judged in ManiSkill 3: RoboDojo's
 `sweep_blocks` task, two ARX X5 arms that must sweep three blocks into a dustpan with a brush in 40 s. This is transfer
-between simulators, not to a physical robot (the accompanying project report: Section 4.1, Appendix B, Tables 1 and
-3, Figures 3 and 4). Code: `evo/sim2sim/`; the report's scene sets and settings: `sweep_blocks/`.
+between simulators, not to a physical robot (the accompanying project report: Section 4.1, Appendix B, Tables 2 and
+3, Figures 2, 4 and 5). Code: `evo/sim2sim/`; the report's scene sets and settings: `sweep_blocks/`.
 
-The conditions (the report's Table 3):
+The conditions (the report's Table 2):
 
 | Condition | Practice | Target feedback | May revise |
 |---|---|---|---|
@@ -111,7 +111,7 @@ The `errors` of an evaluation count the program's own endings only (it raised, o
 python -m evo.sim2sim.aggregate runs/sim2sim/r1 runs/sim2sim/r2 runs/sim2sim/b1000=B-1000 --out runs/sim2sim/table
 ```
 
-prints, per condition, the columns of the report's Table 1 (sweeping results): the success rates as mean ± sample
+prints, per condition, the columns of the report's Table 3 (sweeping results): the success rates as mean ± sample
 standard deviation over runs (overall: ID, OOD-visual and OOD-spatial, 70 scenes; the stress splits apart), the cost,
 the session's wall time and its practice episodes. Every run found is counted unless `--select FILE.json` names the
 runs of each group.
@@ -124,7 +124,7 @@ column were evaluated on different numbers of episodes, or when an evaluation is
 `--count-harness-failures` makes the table all the same, with those episodes counted as failures and their number
 printed under it. These checks were added after the reported experiments
 ([what changed](../../README.md#sweeping-and-insertion-this-release-and-the-reported-experiments)); the report's
-Table 1 was made without them.
+sweeping results (Figure 2, Table 3) were made without them.
 
 Any program on any scene set, and new sets from any seeds:
 

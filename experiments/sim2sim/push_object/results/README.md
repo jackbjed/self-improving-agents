@@ -75,7 +75,7 @@ report's numbers.
 
 | Report | The script's heading |
 |---|---|
-| Table 2, object-pushing success on primary and hard scenes | "Success on primary scenes" and "Success on hard scenes (stress test)" |
+| Table 1, object-pushing success on primary and hard scenes | "Success on primary scenes" and "Success on hard scenes (stress test)" |
 | Table 5, object-pushing success rates by evaluation distribution | "Success rates by evaluation distribution (%)" |
 | Table 6, inference-time ablations | "Inference-time ablations (successes of 90)" |
 | Table 7, prediction error and ranking on matched decision states | "Prediction error and ranking on matched decision states", one per protocol |
@@ -84,7 +84,7 @@ report's numbers.
 | The budget overruns of Appendix G | "World-model budget overruns" and the two "Strict scoring" tables |
 | Supplementary, not in the report | "Supplementary: standard-protocol costs"; "Supplementary: agreement between original and diagnostic reruns" (its `counterfactual` rows are the reruns' agreement that the report states with Table 7 and in Appendix F) |
 
-The report's Table 4 (development conditions) and Figures 2, 9 and 10 are not printed by the script.
+The report's Table 4 (development conditions) and Figures 3, 10 and 11 are not printed by the script.
 
 Conventions. Success is the judge's verdict at the protocol's coverage threshold. An episode that the
 harness stopped at its 1,500 s wall-clock limit before a verdict counts as a failure (two stress-test
@@ -183,4 +183,4 @@ Episode logs, world-model logs, images, videos, trajectories, session transcript
 (the evaluated programs, their worlds and the scene files are in `../programs` and `../scenes`).
 Results that need these records are not regenerated here,
 for example the friction-estimate correlations, the pushes and failures after the first 90 % coverage
-estimate (the dashed curves of the report's Figure 2) and the trust-gate counts.
+estimate (the dashed curves of the report's Figure 3) and the trust-gate counts.

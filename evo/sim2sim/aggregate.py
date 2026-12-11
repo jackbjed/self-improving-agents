@@ -11,7 +11,7 @@ Every session of every root is a run, unless --select names the runs: {"GROUP":
 name, whatever its sessions' conditions; without one, a session's group is its condition (a root's
 label in --select is its folder's name unless given). Overall is over ID, OOD-visual and OOD-spatial
 (70 scenes in the report's setting); the stress splits (dimensions, physics) are reported apart, as
-in the report's Table 1.
+in the report's Table 3.
 
 Every cell says how many runs it is over (n): a run that was not evaluated on all of a column's
 splits is not in that column. The standard deviation is given from two runs on.
